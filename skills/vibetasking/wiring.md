@@ -7,6 +7,9 @@
   - the same type through another enabled provider (`list_providers` names each entry's provider),
   - a credential the service issues directly (an API key or personal token, collected per **Secrets and credentials** in `operations.md`),
   - or the agent working through the browser.
+- **What an integration leaves out.** An integration's actions are the ones its provider wrote, which can be fewer than the service's own API has, and the service's API documentation says which step that API does. An agent takes a step the integration's actions lack in one of these ways:
+  - by calling the service's API itself, with a credential the service issues directly (an API key or personal token, collected per **Secrets and credentials** in `operations.md`).
+  - in the browser, signed in as the person, where the service's panel offers it.
 - **Protected fields.** When the person asks that some of what an integration answers never reaches the AI, see `confidential.md`.
 - **Assets** are resources VibeTasking provisions on the user's behalf (Twilio numbers, Supabase projects, mailboxes, hosted sites, Stripe accounts, proxy allocations, LinkedIn seats). Same uppercase ↔ lowercase pattern. The agent calls them as platform toolkits, e.g. ``twilio <action>``. `list_assets` lists the workspace's provisioned assets. To **operate** one, see **Operating an asset by type** in `delegating.md`.
   - A **STRIPE** asset (a connected Stripe account the workspace collects payments into) has its own operations: `get_stripe_account` and `create_stripe_onboarding_link` carry the account through Stripe's onboarding, `get_stripe_balance`, `list_stripe_payments`, `list_stripe_disputes` and `list_stripe_subscriptions` read it, and the catalog is managed with `list_stripe_products`, `create_stripe_product` and the archive and deactivate counterparts.
