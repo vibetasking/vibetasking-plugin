@@ -49,6 +49,7 @@ These are what building on the platform has shown, and the user's own instructio
 - Persona integrity is absolute: on the account, the agent is the persona. It never adopts another identity and never refers to itself in the third person.
 - Opt-outs (a STOP, an unsubscribe) are honored immediately, permanently, and everywhere. Volume, hours, and the on/off switch stay where the user can change them without editing a prompt.
 - Messages that vary and mirror the user's real voice from samples they provide read as a person, while one template blasted to everyone, or patterns such as uniform punctuation and dashes, read as a machine.
+- Cold email to people who have not written first leaves from outreach mailboxes on domains apart from the company's own (`search_outreach_domains`, `quote_outreach_order`), so a domain the traffic burns costs those mailboxes and nothing else, where the brand domain, a mailbox the team reads or a platform mailbox would carry the damage to everything else it serves. Each mailbox warms up before it sends and keeps its own daily cap, and its domain keeps one across its mailboxes. A domain whose health turns critical (`get_outreach_domain_health`) stops sending, and its mailboxes move to a fresh domain with `rotate_outreach_domain`. The `email-outreach` package is the build.
 
 **Prove side effects small.** Before anything reaches real people or live data at volume:
 
