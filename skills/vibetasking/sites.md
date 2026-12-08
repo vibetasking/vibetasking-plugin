@@ -97,7 +97,7 @@ The app's files (uploads, documents, videos) live in its database's storage: a p
 
 When an agent should act on what happens in the app (a sign up, a form sent, an order placed), let the app's data start it: a row trigger on the app's SUPABASE asset (``config.event`` ``row_inserted`` and the ``config.table``, ``auth.users`` for sign ups, see **Triggers** in `building.md`) starts the agent on the rows each statement adds with no code in the app. When the event leaves no row, the app's server code calls an inbound webhook trigger's URL.
 
-For app features that start runs or message agents, the app's server code calls the VibeTasking API's ``/v1`` operations (``https://api.vibetasking.com/v1``, reference at ``/docs``, spec at ``/openapi.json``) with an API key. Mint one yourself:
+For app features that start runs or message agents, the app's server code calls the VibeTasking API's ``/v1`` operations (``https://api.vibetasking.com/v1``, reference at ``/docs``, spec at ``/openapi.json``) with an API key. When building a vertical or white label frontend where people sign in with their own VibeTasking account and call ``/v1`` directly from the browser with a Supabase session bearer token, live SSE streaming, Broadcast from Database sync, and custom ``app_origin`` routing, see `verticals.md`. Mint a server API key yourself when the site acts for visitors or background jobs:
 
 1. `create_key` with the ``workspace_id`` from `get_me`, a ``name`` that says what it is for, and explicit ``scopes``, the narrowest set covering what the app calls (``resource:action`` strings like ``runs:read`` or ``runs:create``, since an unscoped key is refused). Omit ``expires_at`` for a key that never expires. The key is the user's own: it outlives this conversation and works until `delete_key` revokes it, so tell the user it exists and how to revoke it. The response carries ``token`` exactly once, and it can never be read again.
 2. Put the token on the site as a secret at once, and nowhere else: `set_site_secrets` with ``{"VIBETASKING_API_KEY": "<the token>"}``. If the token is lost, mint a new key, set it the same way and delete the old one (`list_keys`, `delete_key`).
@@ -183,6 +183,28 @@ Any public site can be installed as a standalone app by Chrome, Edge, and Safari
 }
 ```
 
+## Notifications across web, desktop, iOS, and Android
+
+Every hosted SITE asset shares one server side notification endpoint so you write a single notification flow for web browsers, installed desktop apps, iOS, and Android. Call `POST /v1/assets/{asset_id}/site/notify` (`send_site_notification`, scope `assets:read`) from server code (`functions/`) with a scoped `VIBETASKING_API_KEY` or from a workspace agent:
+
+```js
+export async function onRequestPost(context) {
+  const response = await fetch(`https://api.vibetasking.com/v1/assets/${context.env.SITE_ASSET_ID}/site/notify`, {
+    method: "POST",
+    headers: { "api-key": context.env.VIBETASKING_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      title: "New message in #general",
+      body: "Ana mentioned you",
+      path: "/channels/general",
+      profile_ids: ["<member-profile-id>"], // omit to notify every non muted workspace member who reads the site
+    }),
+  });
+  return new Response(await response.text(), { status: response.status });
+}
+```
+
+The platform verifies workspace membership and site read access, skips members who muted the site (`get_site_notifications`, `update_site_notifications`), and delivers simultaneously to the VibeTasking iOS and Android apps (opening the site at `path`), Web Push, and installed desktop apps via the Connector daemon (launching the desktop app bundle at `path` on click on macOS, and showing native notifications across deploys without reapproval). Use this server side endpoint for notifications rather than browser only `window.vibetasking.notify`.
+
 ## Desktop apps (hosted by the VibeTasking connector)
 
 A member with a connected computer can also install any SITE asset as a native desktop app hosted by the signed VibeTasking connector. Both over the MCP with a person's key and from their Coordinator chat, `create_site_app` with the computer's ``device_id``, `list_site_apps`, `delete_site_app`, `list_device_apps`, and `delete_device_app` manage installations directly on computers that person owns or manages. Non Coordinator agent runs are refused with 403, and a member can also manage them in the app from the VibeApp's toolbar or under **Settings**, **Devices** (see **Their own computers** in `app.md`). The connector creates a local OS launcher (a macOS ``.app``, Windows Start Menu ``.lnk``, or Linux ``.desktop`` entry) opening the site inside an isolated native WebView with an optional ``window.vibetasking`` JavaScript bridge.
@@ -190,7 +212,7 @@ A member with a connected computer can also install any SITE asset as a native d
 - **Feature detection:** The same site serves normal browsers and desktop windows. Check ``if (window.vibetasking)`` before calling desktop APIs, and inspect ``window.vibetasking.capabilities`` (``notifications``, ``tray``, ``shortcuts``, ``alwaysOnTop``, ``files``, ``commands``) so the page degrades cleanly in a regular browser or at lower permission tiers.
 - **Three permission levels:**
   1. ``default`` (browser only): starts active on install. No native APIs (``notify``, ``window``, ``tray``, ``shortcuts``, ``files``, ``commands``) are exposed. The page can inspect ``window.vibetasking.level`` and call ``window.vibetasking.permissions.request("app")`` or ``request("computer")`` to ask the person to elevate.
-  2. ``app`` (desktop app permissions): exposes ``window.vibetasking.notify({ title, body })`` (clicking focuses the app window), ``window.vibetasking.window`` (``setAlwaysOnTop``, ``getAlwaysOnTop``, ``focus``, ``setTitle``), ``window.vibetasking.tray`` (``set``, ``clear``), and ``window.vibetasking.shortcuts`` (``register``, ``unregister``).
+  2. ``app`` (desktop app permissions): exposes ``window.vibetasking.notify({ title, body })``, ``window.vibetasking.window`` (``setAlwaysOnTop``, ``getAlwaysOnTop``, ``focus``, ``setTitle``), ``window.vibetasking.tray`` (``set``, ``clear``), and ``window.vibetasking.shortcuts`` (``register``, ``unregister``).
   3. ``computer`` (full computer access): offered solely when the site belongs to the computer's workspace (``ownedByWorkspace`` is true). Exposes ``window.vibetasking.files`` (``read``, ``list``, ``write``) and ``window.vibetasking.commands.run(command, opts)`` gated by the computer's device permissions and protected path checks.
 - **Deployment bound grants:** Every elevated permission grant (``app`` or ``computer``) is pinned to the site's exact deployment identifier. When a new deployment ships, ``needsReapproval`` becomes true and the effective level drops back to ``default`` until the person re-approves the new version.
 - **Personal `/v1` calls vs public server keys:** For public visitors or shared workspace actions, keep a scoped API key in site secrets (``VIBETASKING_API_KEY``) and call ``/v1`` from ``functions/`` server code (**Calling the VibeTasking API from the app**). When an installed desktop app needs to act as the signed in person sitting at that computer, use ``window.vibetasking.auth`` (``status()``, ``signIn()``, ``signOut()``, ``request("/v1/...", { method, headers, body })``). The connector stores the person's ``/v1`` key exclusively in the OS keychain (outside ``state.json``) and proxies ``/v1/`` requests in native code so page scripts cannot read the raw key.

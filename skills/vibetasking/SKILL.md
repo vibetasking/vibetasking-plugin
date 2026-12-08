@@ -62,6 +62,7 @@ A file whose area needs a fact about the account says so: skip it while the fact
 - `costs.md`: credit metering, diagnosing spend and price changes, own subscription limits and fallbacks, and cost optimization levers.
   - It also covers plans, credit top-ups, auto-recharge and partner client billing.
 - `sites.md`: web apps on a SITE asset, built one way: deploying and editing a site, its server code and secrets, signing people in through the database's auth and its email sender, data and files on the SUPABASE asset, calling the API from the app, selling with the STRIPE asset, and installing a site as a native desktop app on a connected computer with `window.vibetasking` (notifications, tray, global shortcuts, window controls, local files and commands, and OS keychain `/v1` auth).
+- `verticals.md`: custom or white label VibeTasking frontends on a SITE asset: browser direct `/v1` calls with a Supabase Auth user session bearer token, `app_origin` routing for custom domains and OAuth popups, copy ready TypeScript starter modules for typed `/v1` calls, direct browser SSE streaming, Broadcast from Database live sync, previews, voice calls, speech, and direct `/connect/api` flows.
 - `disks.md`: named disks (the workspace's Brain and standalone disks), making and sharing them, attaching them to agents, presets, runs or sites, searching their files and citing them, teaching them, reading raw Brain captures (`get_disk_log`, `search_logs`), and the Brain and its curator.
 - `app.md`: what a person does in the app, in the Chrome extension, and with the desktop connector, and the operation that makes the same change where there is one: workspace and account settings (General, Plan & billing, People & permissions, Security Sign in/SSO/SCIM/Privacy/Network/Activity, Coordinator, How your agents work, Code of conduct, AI providers, Developers and MCP access, Profile, Preferences, Notifications, Referrals), Analytics, sharing a run, VibeTasking Line and Hubs, Partner Console, recording a task and learning a procedure from desktop episodes, the Chrome extension (install link, connecting a browser, pinning a browser, side panel), connecting a computer (direct install commands, macOS screen grants, Chrome bridge, putting an agent or chat on it, SSH reach, CLI session recording and backfill, computer instructions and automatic CLI plugin setup, desktop apps, device permissions and gates, standalone CLI), dictating and talking with the Coordinator, taking over a channel conversation, and the Academy.
 
@@ -98,6 +99,7 @@ Companion files, each in this skill's folder beside this file:
 - runs.md
 - runtime.md
 - sites.md
+- verticals.md
 - webhooks.md
 - wiring.md
 
