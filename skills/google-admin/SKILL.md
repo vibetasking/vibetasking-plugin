@@ -1,16 +1,20 @@
 ---
 name: google-admin
-description: Google Workspace administration through the composio CLI. Which actions
-  are Composio's and which run on Google's API directly, my_customer for the account's
-  own id, the audit and login activity of every application, users' OAuth tokens and
-  sign outs, updating a user with a body, organizational units and devices, and what
-  a refusal for missing privileges means
+description: Administer a Google Workspace account as the administrator who connected
+  it. Covers managing users, groups, organizational units and devices, reading the
+  audit and login activity reports of every application, listing and revoking users'
+  OAuth tokens, signing users out, updating a user with a body, using my_customer
+  for the account's own id, telling Composio's own actions from the ones that run
+  on Google's Admin SDK directly, and what a refusal for missing privileges means.
+  Read it before the first Google Workspace admin call.
 ---
 
 # Google Admin (GoogleAdminComposioToolkit)
 
-The CLI name is `composio google_admin`. Every action works on the Google
-Workspace account of the administrator who connected the integration.
+Every action works on the Google Workspace account of the administrator who
+connected the integration. Over the MCP, `list_toolkit_tools` with ``name``
+`google_admin` lists the actions, `get_toolkit_tool` shows an action's
+arguments, and `call_toolkit_tool` runs one.
 
 ## Two families of actions
 
@@ -21,8 +25,7 @@ Workspace account of the administrator who connected the integration.
   `remove_user_from_group`.
 - Every other Admin SDK method is named resource first, as Google names it:
   `users_patch`, `users_sign_out`, `tokens_list`, `orgunits_list`,
-  `activities_list`, `mobiledevices_action` and the rest. `composio google_admin --search <words>` finds one, and
-  `composio google_admin <action> --help` shows its arguments.
+  `activities_list`, `mobiledevices_action` and the rest.
 
 A resource first action takes the method's path and query parameters in
 snake_case and, when the method changes a resource, a `body` holding that
@@ -32,10 +35,10 @@ Google's camelCase names.
 ## The account's own id
 
 An argument named `customer_id` or `customer` takes `my_customer` for the
-connected account.
+connected account, as in:
 
 ```bash
-composio google_admin orgunits_list --json '{"customer_id": "my_customer", "type": "all"}'
+call_toolkit_tool(name="google_admin", tool="google_admin_orgunits_list", integration_id="<integration_id>", args={"customer_id": "my_customer", "type": "all"})
 ```
 
 ## Who did what: the activity reports
@@ -44,12 +47,11 @@ composio google_admin orgunits_list --json '{"customer_id": "my_customer", "type
 a user's email or `all`, and `application_name` picks the application:
 `login` for sign ins, `admin` for changes made in the Admin console, `token`
 for third party app grants, `drive`, `gmail`, `groups`, `mobile`, `saml` and
-the rest its `--help` lists.
+the rest.
 
-```bash
-jq -n '{user_key: "all", application_name: "login", event_name: "login_failure", start_time: "2026-10-01T00:00:00Z", max_results: 1000}' > failures.json
-composio google_admin activities_list --json-file failures.json
-```
+Over the MCP, `get_toolkit_tool` lists every application, and the call's
+``args`` for failed sign ins in October 2026 are
+`{"user_key": "all", "application_name": "login", "event_name": "login_failure", "start_time": "2026-10-01T00:00:00Z", "max_results": 1000}`.
 
 - `start_time` and `end_time` are RFC 3339 times. `max_results` defaults to
   1000, and the answer's `nextPageToken` goes back as `page_token` for the
@@ -77,12 +79,9 @@ sign ins are in the `login` activity, as the events `suspicious_login`,
 
 ## Updating a user
 
-`users_patch` changes only the fields its `body` names:
-
-```bash
-jq -n '{user_key: "ana@acme.com", body: {org_unit_path: "/Sales/EU", name: {given_name: "Ana"}}}' > patch.json
-composio google_admin users_patch --json-file patch.json
-```
+`users_patch` changes only the fields its `body` names. Over the MCP, its
+``args`` are
+`{"user_key": "ana@acme.com", "body": {"org_unit_path": "/Sales/EU", "name": {"given_name": "Ana"}}}`.
 
 ## Devices
 

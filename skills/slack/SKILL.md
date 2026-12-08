@@ -1,13 +1,15 @@
 ---
 name: slack
-description: Known composio slack action names for user lookups, the obvious guesses
-  are wrong
+description: Look up Slack users and send Slack messages by the right action names.
+  Composio's Slack action names do not match Slack's own API, so finding a user by
+  email is find_user_by_email_address and a name or handle search is find_users or
+  list_all_users. Read it before looking up a person in Slack.
 ---
 
 # Slack (SlackComposioToolkit)
 
-The CLI name is `composio slack`. Use `composio slack <action> --help` for an
-action's parameters before your first call to it.
+Over the MCP, `get_toolkit_tool` with ``name`` `slack` shows an action's
+parameters before your first call to it, and `call_toolkit_tool` runs the action.
 
 ## Known action names
 

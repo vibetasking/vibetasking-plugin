@@ -1,39 +1,32 @@
 ---
 name: google-chat
-description: Google Chat messaging through the composio CLI. Resolving a human space
-  name to its spaces/{id} resource name, the create_message payload shape and its
-  32k byte text limit, replying inside an existing thread with thread_name, starting
-  an agent on a space's new messages with a poll, and the --account selector for workspaces
-  with more than one Google Chat integration
+description: Read and send Google Chat messages in a person's Google Chat spaces.
+  Covers resolving a space's display name to its spaces/{id} resource name, the create_message
+  payload and its 32,000 byte text limit, replying inside an existing thread with
+  thread_name, starting an agent on a space's new messages with a poll trigger, and
+  choosing between several Google Chat integrations in one workspace. Read it before
+  the first Google Chat call.
 ---
 
 # Google Chat (GoogleChatComposioToolkit)
 
-The CLI name is `composio google_chat`. These shapes are complete: call them
-as written. For any other action, `composio google_chat <action> --help`
-shows its parameters.
+These shapes are complete: call them as written. Over the MCP, `get_toolkit_tool`
+with ``name`` `google_chat` shows the parameters of any other action, and
+`call_toolkit_tool` runs one.
 
 ## Resolving a space name to its resource name
 
 An action that targets a space takes its `spaces/{id}` resource name, never
 the display name a user gives you ("Admin", "Marketing", "Facturación"). List
-spaces once and match the display name client-side instead of guessing an id:
-
-```bash
-composio google_chat list_spaces --json '{"page_size": 1000}' > spaces.json
-```
+spaces once and match the display name client-side instead of guessing an id. Over the MCP,
+``args`` is `{"page_size": 1000}` and the list comes back in the call's result.
 
 `page_size` defaults to 100 and caps at 1000, so take the whole list in one
-call rather than paginating a small workspace. Grep or `jq` the saved file for
-the display name rather than re-listing to apply a filter you can already
-apply locally.
+call rather than paginating a small workspace.
 
 ## Sending a message
 
-```bash
-jq -n --arg parent "spaces/AAAAAAAAAAA" --arg text "..." '{parent: $parent, text: $text}' > message.json
-composio google_chat create_message --json-file message.json
-```
+Over the MCP, ``args`` is `{"parent": "spaces/AAAAAAAAAAA", "text": "..."}`.
 
 - `parent` is the `spaces/{id}` resource name from `list_spaces`, not the
   bare id and not the display name.
@@ -50,13 +43,8 @@ verification step after every send.
 
 A reply lands under the message it answers when `create_message` names that
 message's thread by its resource name, the `thread.name` every message
-`list_messages` returns carries:
-
-```bash
-jq -n --arg parent "spaces/AAAAAAAAAAA" --arg thread "spaces/AAAAAAAAAAA/threads/BBBBBBBBBBB" --arg text "..." \
-  '{parent: $parent, thread_name: $thread, text: $text}' > reply.json
-composio google_chat create_message --json-file reply.json
-```
+`list_messages` returns carries. Over the MCP, ``args`` is
+`{"parent": "spaces/AAAAAAAAAAA", "thread_name": "spaces/AAAAAAAAAAA/threads/BBBBBBBBBBB", "text": "..."}`.
 
 - `thread_name` reaches any thread of the space, one a person started
   included. `thread_key` names only a thread this integration started under
@@ -102,6 +90,5 @@ be a member of the space.
 
 ## Multiple integrations
 
-When the workspace has more than one Google Chat integration, pass
-`--account <id>` to pick which one a call runs against. Omit it when only one
-is connected.
+Over the MCP, ``integration_id`` picks which Google Chat integration a call
+runs against.

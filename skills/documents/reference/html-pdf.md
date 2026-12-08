@@ -216,27 +216,6 @@ override only when you have a specific reason.
 
 ## Workflow
 
-For any non-trivial document or deck:
-
-```bash
-# 1. Write the HTML to doc.html with your file writing tool so you can iterate with your file editing tool.
-
-# 2. (Page layout only) Preview-validate overflow before rendering.
-python system/skills/documents/scripts/validate_html.py doc.html
-#   exits non-zero on overflow with the offending page named
-
-# 3. Render. Auto-compresses; returns size + warnings.
-pretty_docs html_to_pdf --json '{"html_file_name": "doc.html", "output_file_name": "doc.pdf"}'
-
-# 4. Sample pages for visual review.
-python system/skills/documents/scripts/preview_pdf.py doc.pdf
-
-# 5. Look at the sampled images: open each .preview/doc/page-NN.jpg with your file reading tool, as an image.
-```
-
-Iterate on `doc.html` with your file editing tool between steps. Only the
-parts you change need to be regenerated.
-
 For external PDFs (uploads, files you wrote, Word→PDF) that need to be
 shrunk:
 

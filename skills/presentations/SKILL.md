@@ -5,9 +5,9 @@ description: Slide deck creation (PDF & PowerPoint), editing, and QA
 
 # Presentations
 
-Slides are landscape A4 pages rendered via `pretty_docs html_to_pdf`,
-optionally converted to PPTX afterward. The rendering model is shared
-with the `documents` skill. Read
+Slides are landscape A4 pages rendered to PDF with the `html_to_pdf` action of
+the `pretty_docs` toolkit, optionally converted to PPTX afterward. The rendering
+model is shared with the `documents` skill. Read
 `system/skills/documents/reference/html-pdf.md` for the dimensions,
 margins, page-fitting rules, and what is `[enforced]` by code.
 
@@ -19,30 +19,6 @@ text-only pages, repeated layouts, poster-style or infographic-style
 designs are all legitimate.
 
 ## Workflow
-
-```bash
-# 1. Write the deck HTML to slides.html with your file writing tool so you can iterate.
-
-# 2. Preview-validate overflow (landscape).
-python system/skills/documents/scripts/validate_html.py slides.html --landscape
-
-# 3. Render to PDF (auto-compressed, returns size + warnings).
-pretty_docs html_to_pdf --json '{"html_file_name": "slides.html", "output_file_name": "slides.pdf", "landscape": true}'
-
-# 4. Sample pages for visual review (scales with deck length).
-python system/skills/documents/scripts/preview_pdf.py slides.pdf
-
-# 5. Open the sampled images: open each .preview/slides/page-NN.jpg with your file reading tool, as an image.
-
-# 6. (Optional) Convert to PowerPoint.
-python system/skills/presentations/scripts/html_to_pptx.py slides.html slides.pptx
-```
-
-Iterate steps 1, 3, 4, 5 with your file editing tool until the sampled pages
-look right. `preview_pdf.py` samples first/middle/last by default
-and scales up for longer decks (3 samples for ≤15 slides, 5 for
-≤40, 8 for 40+). Pass `--all` or `--pages 1,7,12` when you need
-specific frames.
 
 Each slide is a `.page` div sized exactly to the paper:
 `width: 297mm; height: 210mm` for landscape. The renderer puts every
@@ -61,17 +37,6 @@ patterns are starting points: adapt, combine, replace as the task
 demands.
 
 ## Enriching slides with images
-
-```bash
-# Custom illustration or background
-banana generate_image --json '{"prompt": "Abstract dark blue gradient, subtle geometric patterns", "path": "bg.jpg", "aspect_ratio": "16:9", "resolution": "2K"}'
-
-# Stock photos
-image_search image_search --json '{"query": "modern office teamwork", "count": 5}'
-
-# Download a found image locally
-curl -L -o "photo.jpg" "https://example.com/image.jpg"
-```
 
 Embed in your HTML:
 

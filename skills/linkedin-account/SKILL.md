@@ -1,31 +1,20 @@
 ---
 name: linkedin-account
-description: Direct messages, connections, invitations both ways, people, company,
-  job and post search, posts, and job postings through the workspace's connected LinkedIn
-  account, with the `linkedin` CLI (LinkedinToolkit, backed by Unipile). Use it first
-  for any LinkedIn task when the run has this toolkit. `composio linkedin` is a separate
-  OAuth integration with its own account and actions, and the browser `linkedin` skill
-  covers runs with no connected account plus company employees, the feed and notifications.
+description: Use the workspace's connected LinkedIn account (LinkedinToolkit, backed
+  by Unipile) to read and send direct messages, manage connections and invitations
+  both ways, search people, companies, jobs and posts, read profiles, publish and
+  react to posts, and manage job postings. Use it first for any LinkedIn task when
+  the run has this toolkit. The Composio LinkedIn integration is a separate OAuth
+  integration with its own account and actions, and the browser linkedin skill covers
+  runs with no connected account plus company employees, the feed and notifications.
 ---
 
 # LinkedIn account (LinkedinToolkit)
 
-The CLI is `linkedin` (bare, no `composio` prefix): `linkedin <action> --json '{...}'`,
-`linkedin <action> --help` for a specific action's parameters. It reaches the LINKEDIN
-channel or asset linked to this run through a clean Unipile-backed API, no browser to
-drive.
-
-## Two other things also answer to "linkedin": don't try them first
-
-- **`composio linkedin <action>`** is a *different* toolkit (`LinkedinComposioToolkit`,
-  the official LinkedIn OAuth API) with its own connected account. This skill's toolkit
-  covers posting as well, so reach for `composio linkedin` only when the workspace has
-  that integration connected and no LINKEDIN seat, or for its ad-targeting and
-  share-stats reads. If the task is messaging, connections, search, or invitations,
-  the table below is the one you want and `composio linkedin --help` is a dead end.
-- **`python system/skills/linkedin/run.py <action>`** is the browser-automation skill
-  (`system/skills/linkedin/SKILL.md`). It covers runs with **no** connected account,
-  plus what this toolkit cannot reach: company employees, the feed, and notifications.
+It reaches the LINKEDIN channel or asset linked to this run through a clean
+Unipile-backed API, no browser to drive. Over the MCP, `call_toolkit_tool` with
+``name`` `linkedin` and the channel's ``channel_id`` or the asset's ``asset_id`` runs
+an action, and `get_toolkit_tool` shows an action's parameters.
 
 ## Actions
 

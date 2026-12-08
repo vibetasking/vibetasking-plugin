@@ -2,6 +2,7 @@
 # in the Daytona sandbox, which cannot import ocean.*: keep it self-contained, stdlib + pymupdf only.
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -317,7 +318,15 @@ def _run_pdfwrite(path: Path, *, compat: str, preset: str) -> Path | None:
 def _commit(tmp_path: Path, path: Path, result: OptimizeResult, step: str) -> None:
     """Replace path with tmp_path and record the step + new size."""
 
-    shutil.move(str(tmp_path), str(path))
+    # Stage beside path so NamedTemporaryFile's 0600 mode and /tmp group never land in the sandbox
+    staged = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
+    try:
+        shutil.copyfile(tmp_path, staged)
+        os.replace(staged, path)
+
+    finally:
+        staged.unlink(missing_ok=True)
+        tmp_path.unlink(missing_ok=True)
     result.steps.append(step)
     result.final_bytes = path.stat().st_size
 

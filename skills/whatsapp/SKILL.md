@@ -1,23 +1,24 @@
 ---
 name: whatsapp
-description: Complete --json argument shapes for every WhatsApp Business Cloud API
-  send (text, template, media, interactive), the 24-hour window rules, and WhatsApp
-  Web browser tactics
+description: Send WhatsApp Business Cloud API messages (free-form text, approved templates,
+  media, location, contact cards, interactive buttons and lists) with the complete
+  argument shape of every send, manage templates and the business profile, follow
+  the 24-hour customer service window rules, and operate WhatsApp Web in the browser.
+  Read it before the first WhatsApp send.
 ---
 
 # WhatsApp (WhatsappToolkit)
 
-The CLI name is `whatsapp` (no trailing dash, see `system/toolkits.json`).
 The commands below carry each action's complete argument shape: call them
-as written, no `--help` round trip needed. Reserve `--help` for the
-management actions documented by name only.
+as written. Over the MCP, `get_toolkit_tool` with ``name`` `whatsapp` shows the
+parameters of the management actions documented by name only.
 
 ## Commands
 
 ### Send a free-form text message
 
 ```bash
-whatsapp send_message --json '{"text": "Your order has shipped!"}'
+call_toolkit_tool(name="whatsapp", tool="send_message", channel_id="<channel_id>", args={"text": "Your order has shipped!"})
 ```
 
 Only delivers inside the 24-hour customer service window (since the
@@ -27,8 +28,8 @@ bound contact (see Notes for when an explicit recipient is allowed).
 ### Send an approved template message (works outside the 24h window)
 
 ```bash
-whatsapp list_templates
-whatsapp send_template_message --json '{"name": "order_confirmed", "language": "en_US", "body_variables": ["Alice", "#1234"]}'
+call_toolkit_tool(name="whatsapp", tool="list_templates", channel_id="<channel_id>", args={})
+call_toolkit_tool(name="whatsapp", tool="send_template_message", channel_id="<channel_id>", args={"name": "order_confirmed", "language": "en_US", "body_variables": ["Alice", "#1234"]})
 ```
 
 `list_templates` returns each approved template's `variables.body` /
@@ -38,7 +39,7 @@ whatsapp send_template_message --json '{"name": "order_confirmed", "language": "
 ### Send media
 
 ```bash
-whatsapp send_media --json '{"media_type": "image", "file_path": "chart.png", "caption": "Q3 results"}'
+call_toolkit_tool(name="whatsapp", tool="send_media", channel_id="<channel_id>", args={"media_type": "image", "file_path": "chart.png", "caption": "Q3 results"})
 ```
 
 Provide exactly one source: `link` (public URL, Meta fetches it),
@@ -47,7 +48,7 @@ uploaded for you). `media_type` is one of `image`, `video`, `audio`,
 `document`, `sticker`. Only delivers inside the 24-hour window.
 
 ```bash
-whatsapp upload_media --json '{"file_path": "brochure.pdf"}'
+call_toolkit_tool(name="whatsapp", tool="upload_media", channel_id="<channel_id>", args={"file_path": "brochure.pdf"})
 ```
 
 The returned `media_id` is valid 30 days. Reuse it across sends instead
@@ -56,10 +57,10 @@ of re-uploading the same asset.
 ### Location, contact cards, interactive messages
 
 ```bash
-whatsapp send_location --json '{"latitude": 41.3874, "longitude": 2.1686, "name": "Office"}'
-whatsapp send_contacts --json '{"contacts": [{"name": {"formatted_name": "Alice Smith"}, "phones": [{"phone": "+34600123456"}]}]}'
-whatsapp send_interactive_buttons --json '{"body_text": "Confirm your appointment?", "buttons": [{"id": "yes", "title": "Yes"}, {"id": "no", "title": "No"}]}'
-whatsapp send_interactive_list --json '{"body_text": "Pick a slot", "button_label": "Choose", "rows": [{"id": "am", "title": "Morning"}, {"id": "pm", "title": "Afternoon"}]}'
+call_toolkit_tool(name="whatsapp", tool="send_location", channel_id="<channel_id>", args={"latitude": 41.3874, "longitude": 2.1686, "name": "Office"})
+call_toolkit_tool(name="whatsapp", tool="send_contacts", channel_id="<channel_id>", args={"contacts": [{"name": {"formatted_name": "Alice Smith"}, "phones": [{"phone": "+34600123456"}]}]})
+call_toolkit_tool(name="whatsapp", tool="send_interactive_buttons", channel_id="<channel_id>", args={"body_text": "Confirm your appointment?", "buttons": [{"id": "yes", "title": "Yes"}, {"id": "no", "title": "No"}]})
+call_toolkit_tool(name="whatsapp", tool="send_interactive_list", channel_id="<channel_id>", args={"body_text": "Pick a slot", "button_label": "Choose", "rows": [{"id": "am", "title": "Morning"}, {"id": "pm", "title": "Afternoon"}]})
 ```
 
 `send_interactive_buttons` takes up to 3 buttons. `send_interactive_list`
@@ -70,14 +71,16 @@ inbound message.
 ### Management
 
 ```bash
-whatsapp get_business_profile
-whatsapp get_phone_number
-whatsapp list_phone_numbers
-whatsapp get_template_status --json '{"name": "order_confirmed"}'
+call_toolkit_tool(name="whatsapp", tool="get_business_profile", channel_id="<channel_id>", args={})
+call_toolkit_tool(name="whatsapp", tool="get_phone_number", channel_id="<channel_id>", args={})
+call_toolkit_tool(name="whatsapp", tool="list_phone_numbers", channel_id="<channel_id>", args={})
+call_toolkit_tool(name="whatsapp", tool="get_template_status", channel_id="<channel_id>", args={"name": "order_confirmed"})
 ```
 
 `create_template` / `delete_template` submit or remove templates for Meta
-approval: see `whatsapp create_template --help` for the component shape.
+approval.
+
+Over the MCP, `get_toolkit_tool` shows the component shape of `create_template`.
 
 ## Notes
 

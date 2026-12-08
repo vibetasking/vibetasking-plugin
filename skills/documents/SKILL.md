@@ -23,25 +23,6 @@ flexible. The only hard rules are tagged `[enforced]` in
 
 ## Workflow
 
-```bash
-# 1. Write the HTML to document.html with your file writing tool so you can iterate.
-
-# 2. (page layout only) Catch overflow before rendering.
-python system/skills/documents/scripts/validate_html.py document.html
-
-# 3. Render. Auto-compresses; returns "<path> — N pages, X MB" plus any warnings.
-pretty_docs html_to_pdf --json '{"html_file_name": "document.html", "output_file_name": "document.pdf"}'
-
-# 4. Sample pages for visual review (first, middle, last by default).
-python system/skills/documents/scripts/preview_pdf.py document.pdf
-
-# 5. Look at the renders: open each .preview/document/page-NN.jpg with your file reading tool, as an image.
-```
-
-Iterate steps 1, 3, 4, 5 with your file editing tool until the rendered pages
-look right. Pass `"landscape": true` to `html_to_pdf` for wide content
-(dashboards, comparison tables, anything 16:9).
-
 Margins: flow layout gets 25mm/20mm automatically (override with your
 own `@page { margin: … }`). In page layout `.page` starts marginless.
 Pad it yourself (documents `25mm 20mm`, slides `12–18mm`) and keep
@@ -51,26 +32,7 @@ class `card` or `block`. The render result warns on violations
 (`[edge-margins]`, `[torn-block]`, …). Fix them or ignore them
 deliberately, then always preview before delivering.
 
-For short, simple documents (1-2 pages) you can pass HTML inline:
-
-```bash
-pretty_docs html_to_pdf --json '{"html": "<html>...</html>", "output_file_name": "output.pdf"}'
-```
-
 ## Word documents
-
-```bash
-word --help                           # list all actions
-word add_heading --help               # show parameters for an action
-word add_heading --json '{"filename": "doc.docx", "text": "My Title", "level": 1}'
-```
-
-`word get_document_outline` names each paragraph's style. For how the
-text inside a paragraph is formatted, read `word get_document_xml`, where
-run formatting sits under `<w:rPr>`. Keep styling out of
-text arguments: use the `style` argument, or `word format_text` for
-existing paragraphs. The `color` argument is a hex code without the
-"#" prefix.
 
 ### Changing a document someone sent
 
@@ -95,8 +57,6 @@ and density that fits the user's request and the implicit context.
 
 Useful primitives for enrichment:
 
-- `banana generate_image` for custom illustrations and backgrounds.
-- `image_search image_search` for stock photos.
 - Google Fonts via `<link>` in `<head>`, with a system fallback.
 
 ## Reference

@@ -1,6 +1,10 @@
 ---
 name: spreadsheets
-description: Excel/Google Sheets best practices, data verification, batch workflows
+description: Create, read, edit and check Excel workbooks and Google Sheets spreadsheets.
+  Covers the working action shapes of the Excel and Google Sheets toolkits, how to
+  write ranges without corrupting phone numbers and dates, bulk edits with openpyxl
+  and pandas, formula recalculation, messy data, layout and comparisons, and how to
+  verify every write. Read it before building or changing a spreadsheet.
 ---
 
 # Spreadsheets (ExcelOfficeToolkit, GoogleSheetsComposioToolkit)
@@ -10,17 +14,17 @@ description: Excel/Google Sheets best practices, data verification, batch workfl
 ### Excel
 
 ```bash
-excel --help                                # list all actions
-excel create_excel_workbook --help          # show parameters for an action
-excel create_excel_workbook --json '{"filepath": "report.xlsx"}'
-excel write_data_to_excel --json '{"filepath": "report.xlsx", "sheet_name": "Sheet1", "data": [["Name", "Qty"], ["Ada", 3]], "start_cell": "A1"}'
+list_toolkit_tools(name="excel")                                # list all actions
+get_toolkit_tool(name="excel", tool="excel_create_excel_workbook")          # show parameters for an action
+call_toolkit_tool(name="excel", tool="excel_create_excel_workbook", integration_id="<integration_id>", args={"filepath": "report.xlsx"})
+call_toolkit_tool(name="excel", tool="excel_write_data_to_excel", integration_id="<integration_id>", args={"filepath": "report.xlsx", "sheet_name": "Sheet1", "data": [["Name", "Qty"], ["Ada", 3]], "start_cell": "A1"})
 ```
 
-- `excel create_excel_workbook` also creates Sheet1. Never call `excel create_excel_worksheet` unless you need an additional one.
-- Always set `include_ranges=True` when calling `excel get_workbook_metadata`.
-- Always provide `start_cell` when calling `excel write_data_to_excel`.
-- Always call `excel validate_all_formulas` after writing data. It checks formula syntax and references only. It does not compute values or catch runtime errors like `#DIV/0!`. See "Formula recalculation" below.
-- `excel read_data_from_excel` returns formula cells as formula strings, not computed values.
+- `call_toolkit_tool(name="excel", tool="excel_create_excel_workbook", integration_id="<integration_id>", args={})` also creates Sheet1. Never call `call_toolkit_tool(name="excel", tool="excel_create_excel_worksheet", integration_id="<integration_id>", args={})` unless you need an additional one.
+- Always set `include_ranges=True` when calling `call_toolkit_tool(name="excel", tool="excel_get_workbook_metadata", integration_id="<integration_id>", args={})`.
+- Always provide `start_cell` when calling `call_toolkit_tool(name="excel", tool="excel_write_data_to_excel", integration_id="<integration_id>", args={})`.
+- Always call `call_toolkit_tool(name="excel", tool="excel_validate_all_formulas", integration_id="<integration_id>", args={})` after writing data. It checks formula syntax and references only. It does not compute values or catch runtime errors like `#DIV/0!`. See "Formula recalculation" below.
+- `call_toolkit_tool(name="excel", tool="excel_read_data_from_excel", integration_id="<integration_id>", args={})` returns formula cells as formula strings, not computed values.
 - `excel` writes save in place on the target file, and every call loads and re-saves the whole workbook. Copy the user's original before editing it unless the task explicitly asks for an in-place edit, and batch bulk changes into one Python script rather than many CLI calls on a large file.
 - Use English function names, commas as separators, periods for decimals, regardless of language.
 - Prefer formulas that also work in Google Sheets. Keep formulas simple.
@@ -28,18 +32,19 @@ excel write_data_to_excel --json '{"filepath": "report.xlsx", "sheet_name": "She
 ### Google Sheets
 
 ```bash
-composio googlesheets get_sheet_names --json '{"spreadsheet_id": "abc123"}'
-composio googlesheets values_get --json '{"spreadsheet_id": "abc123", "range": "Sales!A1:D10"}'
-composio googlesheets values_update --json '{"spreadsheet_id": "abc123", "range": "Sales!A2:D2", "values": [["Alice", 3, true, "a@y.com"]], "value_input_option": "RAW"}'
-composio googlesheets spreadsheets_values_append --json '{"spreadsheet_id": "abc123", "range": "Sales", "values": [["Bob", 5, false, "b@y.com"]], "value_input_option": "RAW"}'
+call_toolkit_tool(name="google_sheets", tool="googlesheets_get_sheet_names", integration_id="<integration_id>", args={"spreadsheet_id": "abc123"})
+call_toolkit_tool(name="google_sheets", tool="googlesheets_values_get", integration_id="<integration_id>", args={"spreadsheet_id": "abc123", "range": "Sales!A1:D10"})
+call_toolkit_tool(name="google_sheets", tool="googlesheets_values_update", integration_id="<integration_id>", args={"spreadsheet_id": "abc123", "range": "Sales!A2:D2", "values": [["Alice", 3, true, "a@y.com"]], "value_input_option": "RAW"})
+call_toolkit_tool(name="google_sheets", tool="googlesheets_spreadsheets_values_append", integration_id="<integration_id>", args={"spreadsheet_id": "abc123", "range": "Sales", "values": [["Bob", 5, false, "b@y.com"]], "value_input_option": "RAW"})
 ```
 
-These shapes are complete: call them as written. For any other action,
-`composio googlesheets <action> --help` shows its parameters.
+These shapes are complete: call them as written. Over the MCP, `get_toolkit_tool`
+with ``name`` `google_sheets` shows the parameters of any other action, and
+`call_toolkit_tool` runs one.
 
-- Creating a spreadsheet is `composio googlesheets create_google_sheet1 --json '{"title": "Sales"}'`, not `create_spreadsheet` with `spreadsheet_name` (that action doesn't exist).
+- Creating a spreadsheet is `call_toolkit_tool(name="google_sheets", tool="googlesheets_create_google_sheet1", integration_id="<integration_id>", args={"title": "Sales"})`, not `create_spreadsheet` with `spreadsheet_name` (that action doesn't exist).
 - `spreadsheets_values_append` appends after the last row of the table it detects in `range`. Give it a sheet-qualified range or the exact sheet name alone, never a bare `A:F`, and read `updates.updatedRange` in the response to see where the rows actually landed. For strict placement use `values_update`.
-- `update_values_batch` writes several ranges in one call, `data` holding one `{"range": ..., "values": [[...]]}` object per range: `composio googlesheets update_values_batch --json '{"spreadsheet_id": "abc123", "value_input_option": "RAW", "data": [{"range": "Sales!A2:B2", "values": [["Alice", 3]]}]}'`.
+- `update_values_batch` writes several ranges in one call, `data` holding one `{"range": ..., "values": [[...]]}` object per range: `call_toolkit_tool(name="google_sheets", tool="googlesheets_update_values_batch", integration_id="<integration_id>", args={"spreadsheet_id": "abc123", "value_input_option": "RAW", "data": [{"range": "Sales!A2:B2", "values": [["Alice", 3]]}]})`.
 - `googlesheets_values_get` returns a dict keyed by A1 notation (e.g., `{"A32": "Hello World"}`). Does NOT return empty cells. Don't assume fewer rows/columns than actually exist.
 - Writing a range is `values_update`, not `update_spreadsheet_values`. `googlesheets_values_update` takes a 2D array (matrix). First element maps to the first cell in the range. Watch for off-by-one errors.
 - Always pass `value_input_option: RAW` on `spreadsheets_values_append` and `values_update`, unless a formula genuinely needs USER_ENTERED evaluation. USER_ENTERED tells Sheets to reparse the string as if a human typed it, which silently strips a leading `+` from phone numbers and rewrites date-shaped text into a raw date serial number. Treat any phone-like or date-like text field as RAW-only.
@@ -64,7 +69,7 @@ Neither `excel` actions nor openpyxl compute formula values. They store formula 
 libreoffice --headless --convert-to xlsx --outdir recalculated file.xlsx
 ```
 
-- Verify computed values by reading the recalculated copy with openpyxl `data_only=True`. Remember `excel read_data_from_excel` returns formula strings, so it cannot do this.
+- Verify computed values by reading the recalculated copy with openpyxl `data_only=True`. Remember `call_toolkit_tool(name="excel", tool="excel_read_data_from_excel", integration_id="<integration_id>", args={})` returns formula strings, so it cannot do this.
 - Scan the recalculated values for `#DIV/0!`, `#REF!`, `#VALUE!`, `#N/A`, and `#NAME?`. Deliver with zero formula errors.
 
 Inside a run, `python system/skills/spreadsheets/rules/scripts/recalc.py file.xlsx` does both in one step: it recalculates the file in place and answers JSON with `total_errors` and the cells holding each error type. Trust `total_errors` over the cell list, which stops at a hundred per type. Before building a financial model, or choosing formulas the recalculation must evaluate (LibreOffice cannot evaluate `XLOOKUP`, `FILTER` or the other spilling functions), read `system/skills/spreadsheets/rules/xlsx.md`. Its `scripts/` paths are relative to `system/skills/spreadsheets/rules/`.

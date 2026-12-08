@@ -1,26 +1,30 @@
 ---
 name: gmail
-description: Known composio gmail action parameters, compose actions send to recipient_email
-  from the address the conversation reached or from_email, attach via files, and fetch_emails
-  payload rules
+description: Send, reply to, forward, draft and read email in a person's Gmail. Covers
+  the parameter names the Gmail actions take (recipient_email rather than to, files
+  to attach, from_email to choose an alias), why a reply goes in its thread, what
+  address a message goes out from, signatures, why filters cannot be created, and
+  how to fetch emails without pulling full payloads. Read it before the first Gmail
+  call.
 ---
 
 # Gmail (GmailComposioToolkit)
 
-The CLI name is `composio gmail`. Use `composio gmail <action> --help` for an
-action's parameters before your first call to it.
+Over the MCP, `get_toolkit_tool` with ``name`` `gmail` shows an action's
+parameters before your first call to it, and `call_toolkit_tool` runs the action.
 
 ## Known action names and parameters
 
-- Fetching one message is `fetch_message_by_message_id --json '{"message_id": "<id>"}'`,
+- Fetching one message is `call_toolkit_tool(name="gmail", tool="gmail_fetch_message_by_message_id", integration_id="<integration_id>", args={"message_id": "<id>"})`,
   not `id`.
 - The compose actions (`send_email`, `create_email_draft`, `update_draft`,
   `reply_to_thread`) send to `recipient_email`, not `to`, as in
-  `send_email --json '{"recipient_email": "<addr>", "subject": "<subject>", "body": "<text>", "files": ["<path>"]}'`.
+  `call_toolkit_tool(name="gmail", tool="gmail_send_email", integration_id="<integration_id>", args={"recipient_email": "<addr>", "subject": "<subject>", "body": "<text>", "files": ["<path>"]})`.
   They attach local files via `files`, an array of sandbox-relative paths.
-  This platform replaces composio's own `attachment` field with `files` in
-  the schema, so trust what `--help` shows on these actions over composio's
-  published docs. `forward_message` sends to `recipients`, a list.
+- This platform replaces composio's own `attachment` field with `files` in
+  the schema, so trust an action's own parameters over composio's published
+  docs.
+- `forward_message` sends to `recipients`, a list.
 - Answer a conversation inside its thread with `reply_to_thread` (or a draft
   with `create_email_draft` and its `thread_id`), never with `send_email`,
   which starts a new conversation.
@@ -29,7 +33,7 @@ action's parameters before your first call to it.
   as" aliases gets the reply from that alias, with its own signature. A new
   message goes out from the account's default address. Name
   another address in `from_email` only when the person asks for one, as in
-  `reply_to_thread --json '{"thread_id": "<thread id>", "recipient_email": "<addr>", "message_body": "<text>", "from_email": "<alias>"}'`.
+  `call_toolkit_tool(name="gmail", tool="gmail_reply_to_thread", integration_id="<integration_id>", args={"thread_id": "<thread id>", "recipient_email": "<addr>", "message_body": "<text>", "from_email": "<alias>"})`.
   `list_send_as` lists the addresses the account sends as. The answer's
   `from` says which address the message went out from.
 - Each message carries the sender's Gmail signature, added for you, so end

@@ -32,7 +32,7 @@ Over the MCP, start from the served bundle (`get_site_bundle_url`), edit, zip an
 
 ## Showing work in progress
 
-From a run, to let the user try what you are building before it is deployed, run its dev server as a preview with ``share_preview`` and give them the link it returns. Someone outside the app, such as a client, needs a link of their own from ``share_link``, which opens with no account for a day. So does a member you talk to in a channel conversation, since the browser their messages open may not be signed in to the app. The platform keeps the preview running while the sandbox lives, wakes it when someone opens the link, and lets it sleep when nobody uses it. A preview is not hosting: deploy to the SITE asset for anything meant to last.
+From a run, to let the user try what you are building before it is deployed, run its dev server as a preview with ``share_preview`` and give them the link it returns. Someone outside the app, such as a client, needs a link of their own from ``share_link``, which opens with no account for a day. So does a member you talk to in a channel conversation, since the browser their messages open may not be signed in to the app. The platform keeps the preview running while the sandbox lives, wakes it when someone opens the link, and lets it sleep when nobody uses it. `get_preview`, `create_preview_token`, `close_preview`, `list_preview_shares` and `delete_preview_share` inspect, tokenize, close and revoke shares on previews, while people can also mint or extend share links in the app. A preview is not hosting: deploy to the SITE asset for anything meant to last.
 
 - The command installs as well as starts, so it still works after a rebuilt sandbox, and runs from the site's folder: ``cd sites/<reference> && npm ci && npm run dev -- --host 0.0.0.0 --port 5173``.
 - The preview is served on its own host, which the command's environment carries as ``PREVIEW_HOST``. Vite rejects hosts it does not know, so allow it in ``vite.config``: ``server: { host: true, allowedHosts: [process.env.PREVIEW_HOST] }``. Next.js refuses its dev endpoints, hot reload included, to another origin, so add it to ``next.config``: ``allowedDevOrigins: [process.env.PREVIEW_HOST]``.
@@ -55,7 +55,7 @@ A served deployment that names no revision was made outside the folder, such as 
 
 ## Custom domains
 
-The production site always serves at its platform addresses. To also serve it from a domain the user owns, attach the hostname with `add_site_domain` (the asset's id plus the domain, such as ``www.example.com``), then have the user publish a CNAME record at that hostname pointing to the ``cname_target`` in the response. Cloudflare validates the record and issues the certificate on its own, and `list_site_domains` shows the progress: the domain serves once its ``status`` is ``active``. An apex domain (``example.com``) works only when the user's DNS provider supports a CNAME at the apex (ALIAS, ANAME or flattening), otherwise attach a subdomain like ``www``. `remove_site_domain` detaches it. An app that signs people in adds the new address to its database's redirect list (**Signing people in**).
+The production site always serves at its platform addresses. To also serve it from a domain the user owns, attach the hostname with `add_site_domain` (the asset's id plus the domain, such as ``www.example.com``), then have the user publish a CNAME record at that hostname pointing to the ``cname_target`` in the response. Cloudflare validates the record and issues the certificate on its own, and `list_site_domains` shows the progress: the domain serves once its ``status`` is ``active``. An apex domain (``example.com``) needs a DNS provider that routes the apex to ``cname_target`` (ALIAS, ANAME, or CNAME flattening). When the provider flattens the apex to A/AAAA records instead of returning a CNAME, automatic CNAME validation cannot see it, so also have the user publish the TXT record returned in ``verification_data`` (``txt_name`` and ``txt_value``) to verify ownership and let certificate issuance complete, or attach a subdomain like ``www`` instead. `remove_site_domain` detaches it. An app that signs people in adds the new address to its database's redirect list (**Signing people in**).
 
 ## Server code
 
@@ -83,7 +83,7 @@ The project's other auth settings (sessions, rate limits, captcha) are in the sa
 
 ## Data
 
-From a run, ``$SUPABASE_DB_URL`` is the database (``psql "$SUPABASE_DB_URL"``, see the `supabase` skill). Create the app's tables there, in ``public`` (the schema the project's API serves), their names starting with the app's when the database serves several apps, and write a policy for every table the browser touches: row level security is the app's security boundary. Read the ``security-`` and ``schema-`` rules the `supabase` skill points at before the first table and policy: a policy that calls ``auth.uid()`` on every row, or filters on a column with no index, is what slows a page down once a table grows.
+From a run, ``$SUPABASE_DB_URL`` (or ``$SUPABASE_DB_URL_<NAME>`` when the run sees several databases) is the database (``psql "$SUPABASE_DB_URL"``, see the `supabase` skill). Create the app's tables there, in ``public`` (the schema the project's API serves), their names starting with the app's when the database serves several apps, and write a policy for every table the browser touches: row level security is the app's security boundary. Read the ``security-`` and ``schema-`` rules the `supabase` skill points at before the first table and policy: a policy that calls ``auth.uid()`` on every row, or filters on a column with no index, is what slows a page down once a table grows.
 
 The browser uses ``@supabase/supabase-js`` with the project URL and its anon key, both safe to ship. `list_assets` with ``type`` ``SUPABASE`` and ``active`` true reads them: the project URL is ``https://<reference>.supabase.co`` and the anon key is ``details.supabase.anon_key``. Ship nothing else: no secret key, no connection string, no platform credential of any kind.
 
@@ -150,3 +150,61 @@ export async function onRequestPost(context) {
 - Pin the ``price_id`` (and any argument that shapes an amount) in server code. Server code that forwards tool names or arguments a visitor chose hands the key's authority to every visitor: expose exactly the calls the page needs, session creation and ``stripe_get_payment`` status reads.
 - Before fulfilling anything, check the payment in server code: ``stripe_get_payment`` with the returned session id must report ``payment_status: "paid"``. The success page loading proves nothing.
 - The platform's application fee is applied to every link and session on its own, so never add fee arguments of your own.
+
+## Installable web apps (for public visitors without the connector)
+
+Any public site can be installed as a standalone app by Chrome, Edge, and Safari visitors without installing the VibeTasking connector. Include a Web App Manifest and icon metadata in the built output so browsers offer an install button and home screen shortcut:
+
+- Ship a ``manifest.webmanifest`` file at the site root declaring ``name``, ``short_name``, ``start_url`` (``"/"``), ``display`` (``"standalone"``), ``background_color``, ``theme_color``, and an ``icons`` array with both ``192x192`` and ``512x512`` PNG icons (and optionally the ``favicon.svg`` as ``"any"``).
+- Declare the manifest and mobile install metadata in ``index.html``:
+
+```html
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="App Name">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+```
+
+```json
+{
+  "name": "App Name",
+  "short_name": "App",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f172a",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
+```
+
+## Desktop apps (hosted by the VibeTasking connector)
+
+A member with a connected computer can also install any SITE asset as a native desktop app hosted by the signed VibeTasking connector. Both over the MCP with a person's key and from their Coordinator chat, `create_site_app` with the computer's ``device_id``, `list_site_apps`, `delete_site_app`, `list_device_apps`, and `delete_device_app` manage installations directly on computers that person owns or manages. Non Coordinator agent runs are refused with 403, and a member can also manage them in the app from the VibeApp's toolbar or under **Settings**, **Devices** (see **Their own computers** in `app.md`). The connector creates a local OS launcher (a macOS ``.app``, Windows Start Menu ``.lnk``, or Linux ``.desktop`` entry) opening the site inside an isolated native WebView with an optional ``window.vibetasking`` JavaScript bridge.
+
+- **Feature detection:** The same site serves normal browsers and desktop windows. Check ``if (window.vibetasking)`` before calling desktop APIs, and inspect ``window.vibetasking.capabilities`` (``notifications``, ``tray``, ``shortcuts``, ``alwaysOnTop``, ``files``, ``commands``) so the page degrades cleanly in a regular browser or at lower permission tiers.
+- **Three permission levels:**
+  1. ``default`` (browser only): starts active on install. No native APIs (``notify``, ``window``, ``tray``, ``shortcuts``, ``files``, ``commands``) are exposed. The page can inspect ``window.vibetasking.level`` and call ``window.vibetasking.permissions.request("app")`` or ``request("computer")`` to ask the person to elevate.
+  2. ``app`` (desktop app permissions): exposes ``window.vibetasking.notify({ title, body })`` (clicking focuses the app window), ``window.vibetasking.window`` (``setAlwaysOnTop``, ``getAlwaysOnTop``, ``focus``, ``setTitle``), ``window.vibetasking.tray`` (``set``, ``clear``), and ``window.vibetasking.shortcuts`` (``register``, ``unregister``).
+  3. ``computer`` (full computer access): offered solely when the site belongs to the computer's workspace (``ownedByWorkspace`` is true). Exposes ``window.vibetasking.files`` (``read``, ``list``, ``write``) and ``window.vibetasking.commands.run(command, opts)`` gated by the computer's device permissions and protected path checks.
+- **Deployment bound grants:** Every elevated permission grant (``app`` or ``computer``) is pinned to the site's exact deployment identifier. When a new deployment ships, ``needsReapproval`` becomes true and the effective level drops back to ``default`` until the person re-approves the new version.
+- **Personal `/v1` calls vs public server keys:** For public visitors or shared workspace actions, keep a scoped API key in site secrets (``VIBETASKING_API_KEY``) and call ``/v1`` from ``functions/`` server code (**Calling the VibeTasking API from the app**). When an installed desktop app needs to act as the signed in person sitting at that computer, use ``window.vibetasking.auth`` (``status()``, ``signIn()``, ``signOut()``, ``request("/v1/...", { method, headers, body })``). The connector stores the person's ``/v1`` key exclusively in the OS keychain (outside ``state.json``) and proxies ``/v1/`` requests in native code so page scripts cannot read the raw key.
+
+```js
+if (window.vibetasking) {
+  const status = await window.vibetasking.permissions.status();
+  if (status.capabilities.notifications) {
+    await window.vibetasking.notify({ title: "Ready", body: "Sync finished." });
+  }
+  const auth = await window.vibetasking.auth.status();
+  if (auth.signed_in) {
+    const res = await window.vibetasking.auth.request("/v1/me");
+    console.log(res.status, JSON.parse(res.body));
+  }
+}
+```

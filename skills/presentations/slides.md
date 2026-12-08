@@ -341,7 +341,7 @@ card that also clips a rounded image (`overflow: hidden` +
 
 ### Using Generated & Searched Images
 
-Generate with `banana generate_image`, search with `image_search`, download with `curl` (commands in SKILL.md's "Enriching slides with images"). Then embed in your HTML:
+Embed a generated or searched image in your HTML:
 
 ```html
 <div class="page" style="background-image: url('bg.jpg'); background-size: cover;">
