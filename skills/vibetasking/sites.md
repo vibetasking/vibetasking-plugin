@@ -3,8 +3,11 @@
 A SITE asset is a hosted website the platform runs on Cloudflare, served at the address in its ``details.url`` and at each of its ``details.domains`` hostnames under the platform's own domains. The platform deploys it, lists its deployments and keeps its secrets through the operations below. Use it for anything the user wants on the web: a landing page, a dashboard, a full app with sign in, a database and agentic features. Every app here is built the same way:
 
 - **Pages and server code** on the SITE asset: its static files, plus a ``_worker.js`` or ``functions/`` for anything secret or privileged (**Server code**).
-- **Sign in, data and files** on the workspace's SUPABASE asset: its auth signs people in, its Postgres holds the data behind row level security, and its storage keeps the files (**Signing people in**, **Data**, **Files**).
-- **Agentic features** through the VibeTasking API, called from the server code with a key the site holds (**Calling the VibeTasking API from the app**).
+- **Sign in (choose by who uses the app and where its data lives):**
+  - **Visitors, external customers, or any app storing its own tables and files in a SUPABASE asset (the default):** sign people in through the workspace's SUPABASE asset auth behind row level security (**Signing people in**, **Data**, **Files**).
+  - **Workspace or partner members acting directly on VibeTasking's own `/v1` resources (runs, agents, inbox, cases, approvals, Brain disks) with no custom SUPABASE asset tables:** sign people in with VibeTasking OAuth 2.1 PKCE via `update_site_oauth` (`verticals.md`). A VibeTasking OAuth token is signed by VibeTasking's own auth server rather than a SUPABASE asset's project, so the asset's database rejects it for row level security.
+  - **Internal team app needing both member identity and its own SUPABASE asset tables:** use SUPABASE asset auth (with an allowlist of the team's emails) for tables and storage, and trigger agents or call `/v1` from server code in ``functions/`` with a scoped ``VIBETASKING_API_KEY`` secret.
+- **Agentic features** through the VibeTasking API, called from server code with a scoped API key (**Calling the VibeTasking API from the app**) or from the browser with the member's workspace pinned OAuth 2.1 token (`verticals.md`).
 - **Payments** through the workspace's STRIPE asset (**Selling on the site**).
 
 An app never keeps its own passwords, sessions, signed cookies or code tables, never stores data in its secrets or in a spreadsheet it fetches, and never uses a SITE asset to hold files for another site. A shared password is for a throwaway preview only. One SUPABASE asset serves every app of a workspace, each app's tables named after it, so a new app asks for a database only when the workspace has none (`quote_asset` and `create_asset`, a priced asset the user confirms). When the user brings a Supabase project of their own, build on it the same way, in ``eu-central-1`` unless they are elsewhere.
@@ -12,6 +15,8 @@ An app never keeps its own passwords, sessions, signed cookies or code tables, n
 ## Where to host
 
 Deploying needs a SITE asset. When one already fits the user's ask (judge by its name against what they want built), deploy to that one rather than provisioning a second. Provision a new one when nothing fits or the user wants a distinct site. A site costs nothing to hold, so provisioning needs no confirmation. Ask first only when the ask is ambiguous about where it should live.
+
+A workspace with no paid plan still holds one free SITE asset and one free EMAIL mailbox with no subscription (see **Free and priced assets** in `wiring.md`). A prototype the user will open on a phone, share with others, or keep building on works on a SITE asset even while a database waits on a paid plan: its public address opens on any device with no sign in, stays online after the sandbox sleeps, and keeps its source in ``sites/<reference>/``.
 
 ## Where the source lives
 
@@ -32,11 +37,13 @@ Over the MCP, start from the served bundle (`get_site_bundle_url`), edit, zip an
 
 ## Showing work in progress
 
-From a run, to let the user try what you are building before it is deployed, run its dev server as a preview with ``share_preview`` and give them the link it returns. Someone outside the app, such as a client, needs a link of their own from ``share_link``, which opens with no account for a day. So does a member you talk to in a channel conversation, since the browser their messages open may not be signed in to the app. The platform keeps the preview running while the sandbox lives, wakes it when someone opens the link, and lets it sleep when nobody uses it. `get_preview`, `create_preview_token`, `close_preview`, `list_preview_shares` and `delete_preview_share` inspect, tokenize, close and revoke shares on previews, while people can also mint or extend share links in the app. A preview is not hosting: deploy to the SITE asset for anything meant to last.
+From a run, to let the user try what you are building before it is deployed, run its dev server as a preview with ``share_preview`` and give them the link it returns. Someone outside the app, such as a client, needs a link of their own from ``share_link``, which opens with no account for a day. So does a member you talk to in a channel conversation, or one opening the link on another device or browser, since that browser may not be signed in to the app. The platform keeps the preview running while the sandbox lives, wakes it when someone opens the link, and lets it sleep when nobody uses it. `get_preview`, `create_preview_token`, `close_preview`, `list_preview_shares` and `delete_preview_share` inspect, tokenize, close and revoke shares on previews, while people can also mint or extend share links in the app. A preview is not hosting: deploy to the SITE asset for anything meant to last.
 
 - The command installs as well as starts, so it still works after a rebuilt sandbox, and runs from the site's folder: ``cd sites/<reference> && npm ci && npm run dev -- --host 0.0.0.0 --port 5173``.
 - The preview is served on its own host, which the command's environment carries as ``PREVIEW_HOST``. Vite rejects hosts it does not know, so allow it in ``vite.config``: ``server: { host: true, allowedHosts: [process.env.PREVIEW_HOST] }``. Next.js refuses its dev endpoints, hot reload included, to another origin, so add it to ``next.config``: ``allowedDevOrigins: [process.env.PREVIEW_HOST]``.
 - A server that fails to start comes back as an error with the end of its output, and its whole output is in ``/tmp/.previews/``.
+
+When a person cannot sign in after opening a bare ``share_preview`` link, they may have hit the platform's own preview sign in gate with a different account rather than the app's own login.
 
 ## Design
 
@@ -71,7 +78,12 @@ A value from the user's own accounts (a Stripe key, a Microsoft client secret, a
 
 ## Signing people in
 
-An app whose pages are not for everyone signs people in through its SUPABASE asset's auth. Each setting below is the project's auth configuration, read with `read_asset_api` and changed with `call_asset_api` (``method`` ``PATCH``) on ``v1/projects/{project_ref}/config/auth``, a change of only the fields you send.
+First decide which auth system matches the app:
+
+- Use the workspace's **SUPABASE asset auth** (below) for any app with external visitors or customers, or any app that stores its own tables and files in a SUPABASE asset behind row level security.
+- Use **VibeTasking OAuth 2.1 login** (`update_site_oauth`, see `verticals.md`) only when every user is already a VibeTasking workspace member and the app talks directly to VibeTasking `/v1` (runs, agents, inbox, cases, disks) rather than a SUPABASE asset's tables. Ask the user once if the audience is unclear.
+
+For apps signing people in through a SUPABASE asset's auth, each setting below is the project's auth configuration, read with `read_asset_api` and changed with `call_asset_api` (``method`` ``PATCH``) on ``v1/projects/{project_ref}/config/auth``, a change of only the fields you send.
 
 1. **A sender.** The database sends its sign in emails (codes, links, invitations, password resets) only once it has a sender, and until then none is delivered. `set_database_mailer` with ``email_asset_id`` sends them from one of the workspace's mailboxes, made with `create_asset` (``type`` ``EMAIL``, free) when none fits, ``sender_name`` the app's name and ``emails_per_hour`` (30 when left out) shared by everyone signing in: raise it for an app a whole team opens at once. Later the name (``smtp_sender_name``) and the limit (``rate_limit_email_sent``) change in the auth settings like any other. When the user wants the emails sent from a server of their own, they set it in the app, in the database's **Emails** section, so its password never passes through the conversation. `get_asset` shows where they go out from as ``mailer`` in the database's ``details``.
 2. **Its addresses.** ``site_url`` is the app's ``details.url``, and ``uri_allow_list`` holds every address the app answers at, each as ``https://<host>/**``: its ``details.domains`` and every custom domain. Read the list first and add to it, since the other apps on the same database keep theirs there.
@@ -97,7 +109,7 @@ The app's files (uploads, documents, videos) live in its database's storage: a p
 
 When an agent should act on what happens in the app (a sign up, a form sent, an order placed), let the app's data start it: a row trigger on the app's SUPABASE asset (``config.event`` ``row_inserted`` and the ``config.table``, ``auth.users`` for sign ups, see **Triggers** in `building.md`) starts the agent on the rows each statement adds with no code in the app. When the event leaves no row, the app's server code calls an inbound webhook trigger's URL.
 
-For app features that start runs or message agents, the app's server code calls the VibeTasking API's ``/v1`` operations (``https://api.vibetasking.com/v1``, reference at ``/docs``, spec at ``/openapi.json``) with an API key. When building a vertical or white label frontend where people sign in with their own VibeTasking account and call ``/v1`` directly from the browser with a Supabase session bearer token, live SSE streaming, Broadcast from Database sync, and custom ``app_origin`` routing, see `verticals.md`. Mint a server API key yourself when the site acts for visitors or background jobs:
+For app features that start runs or message agents, the app's server code calls the VibeTasking API's ``/v1`` operations (``https://api.vibetasking.com/v1``, reference at ``/docs``, spec at ``/openapi.json``) with an API key. When building an internal console or white label frontend where workspace members sign in with their own VibeTasking account and call ``/v1`` directly from the browser with a workspace pinned OAuth 2.1 PKCE token and live SSE run streaming, see `verticals.md`. Mint a server API key yourself when the site acts for visitors, background jobs, or apps backed by SUPABASE asset auth:
 
 1. `create_key` with the ``workspace_id`` from `get_me`, a ``name`` that says what it is for, and explicit ``scopes``, the narrowest set covering what the app calls (``resource:action`` strings like ``runs:read`` or ``runs:create``, since an unscoped key is refused). Omit ``expires_at`` for a key that never expires. The key is the user's own: it outlives this conversation and works until `delete_key` revokes it, so tell the user it exists and how to revoke it. The response carries ``token`` exactly once, and it can never be read again.
 2. Put the token on the site as a secret at once, and nowhere else: `set_site_secrets` with ``{"VIBETASKING_API_KEY": "<the token>"}``. If the token is lost, mint a new key, set it the same way and delete the old one (`list_keys`, `delete_key`).
@@ -182,6 +194,10 @@ Any public site can be installed as a standalone app by Chrome, Edge, and Safari
   ]
 }
 ```
+
+## Visitor analytics
+
+Every hosted SITE asset records aggregate, cookie free visitor traffic with no personal tracking. `get_site_analytics` with the site's ``asset_id`` and an optional trailing window ``days`` (between 1 and 90, default 7) returns total page views, requests, errors, daily trend, top paths, top countries and top external referrers. Members see the same figures under the VibeApp's **Visitors** tab (**Visitas** in Spanish).
 
 ## Notifications across web, desktop, iOS, and Android
 

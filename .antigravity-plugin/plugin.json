@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "displayName": "VibeTasking",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "List my agents and what each one does.",
+    "Build an agent that sends me a summary of new leads every morning.",
+    "Why did my last run fail?"
+  ],
+  "name": "vibetasking",
+  "version": "1.0.715",
+  "description": "Build, run and operate agentic automations on your VibeTasking workspaces: the VibeTasking connector and the skills that teach your assistant to use it.",
+  "author": {
+    "name": "VibeTasking",
+    "email": "info@vibetasking.com",
+    "url": "https://vibetasking.com"
+  },
+  "homepage": "https://github.com/vibetasking/vibetasking-plugin",
+  "repository": "https://github.com/vibetasking/vibetasking-plugin",
+  "license": "MIT",
+  "keywords": [
+    "automation",
+    "agents",
+    "workflows",
+    "mcp",
+    "vibetasking"
+  ]
+}

@@ -1,24 +1,21 @@
-# Vertical apps on VibeTasking
+# VibeTasking OAuth login and vertical frontends
 
-A vertical app is a custom or white label frontend hosted on a SITE asset (or your own domain) that signs people in with their VibeTasking account and talks directly to the VibeTasking API from the browser. Use this guide alongside `sites.md` whenever you build a dedicated client portal, an embedded workspace UI, or a branded product surface on top of VibeTasking.
+A SITE asset can let workspace members sign in with their existing VibeTasking account using OAuth 2.1 with PKCE and call `/v1` directly from the browser with no backend proxy for signed in user actions. Use this guide alongside `sites.md` when building an internal VibeTasking console (runs, agents, inbox, cases, approvals, Brain disks) or a white label frontend for workspace or partner members.
 
-## Architecture
+## When to use this instead of SUPABASE asset auth
 
-A vertical app combines four browser direct primitives with no intermediate backend proxy required for signed in user actions:
+- **Use VibeTasking OAuth 2.1 (`update_site_oauth`)** when every user is a member of the workspace (or partner organization) and the app reads or drives VibeTasking `/v1` resources directly. Sign in, Enterprise SAML SSO, Google, Microsoft, Apple, and two step verification all happen on `app.vibetasking.com`, and the consent screen pins the grant strictly to this site's workspace and narrow scopes.
+- **Use SUPABASE asset auth (`sites.md`)** for external customers, public signups, or any app that stores its own Postgres tables and files in a workspace SUPABASE asset behind row level security. A VibeTasking OAuth token is signed by VibeTasking's own auth server rather than the asset's project, so the asset's database rejects it for row level security.
+- **Sign in stays on `app.vibetasking.com`:** VibeTasking `/v1` refuses raw user session tokens and rejects tokens issued by a workspace SUPABASE asset's project, so a site authenticates through the OAuth 2.1 redirect flow rather than asking for VibeTasking passwords or codes on its own page.
 
-- **Direct `/v1` API calls** from the browser using the person's Supabase Auth session access token in `Authorization: Bearer <access_token>`. The API validates the live session and workspace MFA requirements on every request and exposes `RateLimit`, `RateLimit-Policy`, `Retry-After`, `Request-Id`, `Idempotent-Replayed`, `ETag`, and `Content-Disposition` over CORS.
-- **Direct browser SSE streaming** of live run execution (`GET /v1/runs/{id}/stream-url` followed by `fetch` to the returned stream URL with `Authorization: Bearer <stream_token>` and `Last-Event-ID` on reconnect).
-- **Live state synchronization** via Supabase Broadcast from Database topics (`rt:{table}:{dimension}:{value}`), which push lightweight id only change notices so the UI refetches changed resources over `/v1`.
-- **Custom origin routing** by attaching a custom domain to the SITE asset (`add_site_domain`) and saving that origin on the workspace or partner (`app_origin`).
+## Enabling OAuth 2.1 on a SITE asset
 
-Dynamic CORS automatically admits every platform site address and every custom domain registered on a SITE asset, workspace, or partner. Use server code in `functions/` with a scoped `api-key` secret only for unauthenticated visitor flows or server side operations that act outside a signed in user session (see **Calling the VibeTasking API from the app** in `sites.md`).
-
-## Origin and branding setup
-
-1. Provision or select a SITE asset and attach the custom hostname with `add_site_domain` (see **Custom domains** in `sites.md`).
-2. Save the custom origin as `app_origin` (exact `https://<hostname>` with no trailing path) via `update_workspace` for a single workspace app, or via `update_partner` for a multi client partner portal.
-3. Once `app_origin` is set, outbound workspace invitations, Stripe Checkout and billing portal return links, agent share links, ask links, and OAuth connect popup `postMessage` targets resolve to that origin instead of the default app address.
-4. For OAuth popups (channels and integrations), open the returned connect URL in a popup window and listen for `message` events from the API origin. Only trusted platform origins and registered `app_origin` values receive OAuth completion messages.
+1. Provision or select the SITE asset and attach any custom domains first with `add_site_domain` (see **Custom domains** in `sites.md`).
+2. Call `update_site_oauth` with the asset's `asset_id`, an optional `callback_path` (defaults to `/auth/callback`), optional `name` shown on the consent screen, and explicit `scopes` (the narrowest set of `resource:action` scopes the app calls, such as `["runs:read", "runs:create", "agents:read"]`).
+3. The response returns the public browser configuration to embed in the frontend: `client_id`, `authorization_endpoint`, `token_endpoint`, `callback_path`, and `redirect_uris`. None of these values is secret.
+4. Enabling OAuth registers the site's platform hostnames plus every custom domain currently verified `active` in `list_site_domains` (up to 10 redirect URIs) and admits those origins over CORS on `https://api.vibetasking.com`. Once a newly attached custom domain reaches `status: "active"`, call `update_site_oauth` again with `{}` to add it to `redirect_uris`. Detaching a custom domain removes it automatically.
+5. `get_site_oauth` reads the current configuration, and `delete_site_oauth` deletes the OAuth client, revokes every member's existing grant to it, and removes its origins from dynamic CORS.
+6. For multi client partner portals on a branded domain, a partner's `app_origin` (set via `update_partner`) routes outbound invitations, billing return links, and OAuth connect popup `postMessage` targets to the partner's domain.
 
 ## Project layout
 
@@ -31,34 +28,204 @@ sites/<reference>/
   package.json
   src/
     lib/vibetasking/
+      auth.ts
       api.ts
       stream.ts
-      realtime.ts
       surfaces.ts
     App.tsx
     main.tsx
 ```
 
-Configure `vite.config.ts` so live sandbox previews work on `PREVIEW_HOST`:
+Ship only public configuration from `update_site_oauth` in browser environment variables:
 
-```ts
-import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
-
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    host: true,
-    allowedHosts: process.env.PREVIEW_HOST ? [process.env.PREVIEW_HOST] : [],
-  },
-});
+```text
+VITE_VIBETASKING_API_URL=https://api.vibetasking.com
+VITE_VIBETASKING_CLIENT_ID=<client_id from update_site_oauth>
+VITE_VIBETASKING_AUTHORIZE_URL=<authorization_endpoint from update_site_oauth>
+VITE_VIBETASKING_TOKEN_URL=<token_endpoint from update_site_oauth>
+VITE_VIBETASKING_CALLBACK_PATH=/auth/callback
 ```
 
-Ship only public configuration in browser environment variables (`VITE_VIBETASKING_API_URL=https://api.vibetasking.com`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY`).
+Because `redirect_uris` are registered on the site's deployed HTTPS hostnames, deploy the site (`deploy_site`) before testing the OAuth sign in redirect in a browser.
+
+## Starter module: OAuth 2.1 PKCE auth
+
+Save as `src/lib/vibetasking/auth.ts`. It runs standard Authorization Code flow with PKCE (`S256`) directly in the browser, stores the pending verifier in `sessionStorage`, exchanges the authorization code at `token_endpoint`, and rotates expired tokens automatically with the refresh token:
+
+```ts
+const STORAGE_KEY = "vt_oauth_session";
+const VERIFIER_KEY = "vt_oauth_verifier";
+const STATE_KEY = "vt_oauth_state";
+
+export interface OAuthConfig {
+  clientId: string;
+  authorizeUrl: string;
+  tokenUrl: string;
+  callbackPath: string;
+}
+
+interface StoredSession {
+  accessToken: string;
+  refreshToken: string | null;
+  expiresAt: number;
+}
+
+function base64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function sha256Base64Url(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  return base64Url(new Uint8Array(digest));
+}
+
+function randomVerifier(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return base64Url(bytes);
+}
+
+function redirectUri(config: OAuthConfig): string {
+  return `${window.location.origin}${config.callbackPath}`;
+}
+
+export function loadSession(): StoredSession | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as StoredSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSession(): void {
+  localStorage.removeItem(STORAGE_KEY);
+}
+
+export async function startSignIn(config: OAuthConfig): Promise<void> {
+  const verifier = randomVerifier();
+  const state = randomVerifier();
+  const challenge = await sha256Base64Url(verifier);
+  sessionStorage.setItem(VERIFIER_KEY, verifier);
+  sessionStorage.setItem(STATE_KEY, state);
+
+  const url = new URL(config.authorizeUrl);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("client_id", config.clientId);
+  url.searchParams.set("redirect_uri", redirectUri(config));
+  url.searchParams.set("scope", "openid profile email offline_access");
+  url.searchParams.set("code_challenge", challenge);
+  url.searchParams.set("code_challenge_method", "S256");
+  url.searchParams.set("state", state);
+  window.location.assign(url.toString());
+}
+
+export async function completeSignIn(config: OAuthConfig, search = window.location.search): Promise<StoredSession> {
+  const params = new URLSearchParams(search);
+  const error = params.get("error");
+  if (error) {
+    throw new Error(params.get("error_description") || error);
+  }
+  const code = params.get("code");
+  const state = params.get("state");
+  const expectedState = sessionStorage.getItem(STATE_KEY);
+  const verifier = sessionStorage.getItem(VERIFIER_KEY);
+  sessionStorage.removeItem(STATE_KEY);
+  sessionStorage.removeItem(VERIFIER_KEY);
+
+  if (!code || !verifier || !state || state !== expectedState) {
+    throw new Error("Sign in state did not match. Start signing in again.");
+  }
+
+  const body = new URLSearchParams({
+    grant_type: "authorization_code",
+    client_id: config.clientId,
+    code,
+    redirect_uri: redirectUri(config),
+    code_verifier: verifier,
+  });
+  const response = await fetch(config.tokenUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(`Token exchange failed with status ${response.status}.`);
+  }
+  const json = (await response.json()) as {
+    access_token: string;
+    refresh_token?: string;
+    expires_in?: number;
+  };
+  const session: StoredSession = {
+    accessToken: json.access_token,
+    refreshToken: json.refresh_token ?? null,
+    expiresAt: Date.now() + (json.expires_in ?? 3600) * 1000,
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+  return session;
+}
+
+let refreshInFlight: Promise<string | null> | null = null;
+
+export async function getAccessToken(config: OAuthConfig): Promise<string | null> {
+  const current = loadSession();
+  if (!current) {
+    return null;
+  }
+  if (current.expiresAt - Date.now() > 60_000) {
+    return current.accessToken;
+  }
+  if (!current.refreshToken) {
+    clearSession();
+    return null;
+  }
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+
+  refreshInFlight = (async () => {
+    const body = new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: config.clientId,
+      refresh_token: current.refreshToken!,
+    });
+    const response = await fetch(config.tokenUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+    if (!response.ok) {
+      clearSession();
+      return null;
+    }
+    const json = (await response.json()) as {
+      access_token: string;
+      refresh_token?: string;
+      expires_in?: number;
+    };
+    const refreshed: StoredSession = {
+      accessToken: json.access_token,
+      refreshToken: json.refresh_token ?? current.refreshToken,
+      expiresAt: Date.now() + (json.expires_in ?? 3600) * 1000,
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(refreshed));
+    return refreshed.accessToken;
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+
+  return refreshInFlight;
+}
+```
 
 ## Starter module: typed `/v1` client
 
-Save as `src/lib/vibetasking/api.ts`. It authenticates with the current Supabase session access token, sends `Idempotency-Key` automatically on create calls, supports optimistic concurrency via `If-Match`, and surfaces structured errors including MFA prompts:
+Save as `src/lib/vibetasking/api.ts`. It authenticates every request with the member's OAuth 2.1 access token (`Authorization: Bearer <token>`), sends `Idempotency-Key` on `POST` calls, supports `If-Match` concurrency checks, and parses structured `/v1` errors:
 
 ```ts
 export interface InvalidField {
@@ -96,10 +263,6 @@ export class VibeTaskingApiError extends Error {
     this.requestId = body.request_id;
     this.retryAfter = retryAfter ?? null;
   }
-
-  get mfaRequired(): boolean {
-    return this.status === 403 && this.details?.mfa_required === true;
-  }
 }
 
 export interface RequestOptions {
@@ -122,11 +285,11 @@ export interface ApiResponse<T> {
 export class VibeTaskingClient {
   constructor(
     private readonly baseUrl: string,
-    private readonly getAccessToken: () => Promise<string | null>,
+    private readonly getToken: () => Promise<string | null>,
   ) {}
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-    const token = await this.getAccessToken();
+    const token = await this.getToken();
     if (!token) {
       throw new VibeTaskingApiError({
         code: "UNAUTHENTICATED",
@@ -206,11 +369,11 @@ export class VibeTaskingClient {
 }
 ```
 
-When a call throws `VibeTaskingApiError` with `err.mfaRequired === true`, guide the person through Supabase MFA verification (`supabase.auth.mfa.challengeAndVerify`) so their session upgrades to AAL2, then refresh the session token and retry.
+Call `GET /v1/me` after sign in to learn the signed in person's `profile_id`, `name`, `email`, pinned `workspace_id`, and granted `scopes`.
 
-## Starter module: direct browser SSE streaming
+## Starter module: direct browser SSE run streaming
 
-Save as `src/lib/vibetasking/stream.ts`. Browsers cannot send `Authorization` headers on `EventSource`, so read the Server Sent Events stream with `fetch` and `ReadableStream`. On reconnect, pass `Last-Event-ID` and refresh credentials from `/v1/runs/{id}/stream-url` whenever the token nears `expires_at`:
+Save as `src/lib/vibetasking/stream.ts`. VibeTasking's internal Realtime topics refuse OAuth tokens: follow live runs through `/v1/runs/{id}/stream-url` with `fetch` and `ReadableStream`, passing `Last-Event-ID` on reconnect, and refresh list views through `/v1/runs` or `/v1/activities`:
 
 ```ts
 import type { VibeTaskingClient } from "./api";
@@ -331,7 +494,7 @@ export async function followRunStream(
         buffer = buffer.slice(boundary + 2);
         boundary = buffer.indexOf("\n\n");
 
-        let dataLines: string[] = [];
+        const dataLines: string[] = [];
         for (const line of frame.split("\n")) {
           if (line.startsWith(":")) {
             continue;
@@ -352,64 +515,9 @@ export async function followRunStream(
 }
 ```
 
-## Starter module: Broadcast from Database live sync
+## Starter module: previews, voice calls, and speech
 
-Save as `src/lib/vibetasking/realtime.ts`. Realtime topics follow `rt:{table}:{dimension}:{value}` (for example `rt:runs:workspace_id:<uuid>`, `rt:messages:run_id:<uuid>`, `rt:inbox:workspace_id:<uuid>`) and emit id only notices `{ type, old: { id }, new: { id } }`. Coalesce rapid bursts and refetch affected records from `/v1`:
-
-```ts
-import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
-
-export interface BroadcastNotice {
-  type: "INSERT" | "UPDATE" | "DELETE";
-  old?: { id?: string } | null;
-  new?: { id?: string } | null;
-}
-
-export function subscribeTopic(
-  supabase: SupabaseClient,
-  topic: string,
-  onChangedIds: (ids: string[]) => void,
-  debounceMs = 150,
-): () => void {
-  const pending = new Set<string>();
-  let timer: ReturnType<typeof setTimeout> | null = null;
-
-  const flush = () => {
-    timer = null;
-    if (pending.size === 0) {
-      return;
-    }
-    const batch = Array.from(pending);
-    pending.clear();
-    onChangedIds(batch);
-  };
-
-  const channel: RealtimeChannel = supabase
-    .channel(topic, { config: { private: true } })
-    .on("broadcast", { event: "*" }, ({ payload }) => {
-      const notice = payload as BroadcastNotice;
-      const id = notice.new?.id ?? notice.old?.id;
-      if (id) {
-        pending.add(id);
-        if (!timer) {
-          timer = setTimeout(flush, debounceMs);
-        }
-      }
-    })
-    .subscribe();
-
-  return () => {
-    if (timer) {
-      clearTimeout(timer);
-    }
-    void supabase.removeChannel(channel);
-  };
-}
-```
-
-## Starter module: previews, voice, speech, and direct connect flows
-
-Save as `src/lib/vibetasking/surfaces.ts` to cover interactive UI capabilities exposed on `/v1` and `/connect/api`:
+Save as `src/lib/vibetasking/surfaces.ts` to cover interactive UI capabilities exposed on `/v1`:
 
 ```ts
 import type { VibeTaskingClient } from "./api";
@@ -425,12 +533,15 @@ export async function openPreviewGrant(client: VibeTaskingClient, previewId: str
 export async function startRunVoiceCall(
   client: VibeTaskingClient,
   runId: string,
-  options: { sdp?: string; channel_id?: string } = {},
+  body: { sdp?: string | null; channel_id?: string | null } = {},
 ) {
-  const { data } = await client.request<Record<string, unknown>>(
-    `/v1/runs/${runId}/call`,
-    { method: "POST", body: options },
-  );
+  const { data } = await client.request<{
+    object: "run_call";
+    run_id: string;
+    call_id: string;
+    provider: string;
+    sdp: string;
+  }>(`/v1/runs/${runId}/call`, { method: "POST", body });
   return data;
 }
 
@@ -490,23 +601,5 @@ export async function fetchMessageSpeech(
     throw new Error(`Speech synthesis failed with status ${response.status}.`);
   }
   return response.blob();
-}
-
-export async function connectApiRequest<T>(
-  baseUrl: string,
-  connectToken: string,
-  path: string,
-  init: RequestInit = {},
-): Promise<T> {
-  const headers = new Headers(init.headers);
-  headers.set("X-Connect-Token", connectToken);
-  if (init.body && !(init.body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
-  }
-  const response = await fetch(new URL(path, baseUrl).toString(), { ...init, headers });
-  if (!response.ok) {
-    throw new Error(`Connect request failed with status ${response.status}.`);
-  }
-  return (await response.json()) as T;
 }
 ```

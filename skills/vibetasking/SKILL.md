@@ -1,8 +1,9 @@
 ---
 name: vibetasking
 description: Build, run and operate automations on the user's VibeTasking workspaces
-  (agents, runs, integrations, channels, assets, triggers, data, billing, keys), from
-  an MCP client or from a run's shell
+  (agents, presets, runs, integrations, channels, assets/Resources, triggers/Automatic
+  starts, Secrets/Vault, Quality checks/cases, Suggestions/insights, Brain/disks,
+  VibeApps, computers, billing, keys), from an MCP client or from a run's shell
 ---
 
 # VibeTasking
@@ -29,6 +30,7 @@ Reading rules that hold in every file:
 ## Where to start
 
 - **Resolve your workspace and profile.** Call `get_me`: it returns the ``workspace_id``, ``profile_id``, and ``scopes`` your key is bound to, plus the ``workspaces`` and ``partners`` the profile belongs to (discovery, not the key's reach). Every ``workspace_id`` / ``profile_id`` argument must match the key's binding, and ``scopes`` tells you up front what the key may do (``null`` = unrestricted). When the key is bound to a run it also returns that run's ``run_id``, ``preset_id``, and ``agent_id``. That ``agent_id`` is the authoritative answer to which agent you are running, so use it rather than an id you read off the user's screen.
+- **Read the workspace overview.** Before work that touches the company, if your client did not already include the workspace summary in its MCP server instructions on connect, call `get_overview` (passing ``workspace_id`` on a multi workspace key): it returns the Brain disk name and description, the person's own ``people.md`` entry, other readable disks, resource counts, and the Brain's ``index.md`` map of pages.
 - **Discover presets.** `list_presets` lists the workspace's presets and the platform's, a platform preset carrying a null ``workspace_id``. A preset's ``config`` is what cascades into the run (``models``, ``language``, …). Pass the chosen ``preset_id`` to `create_agent`, or leave it unset so the agent follows the workspace's default preset (see **Choosing a tier** in `configuration.md`). A platform preset is read only to you, and a bare one-off run needs no preset at all (see **Choosing the delegation target** in `delegating.md`). A preset you create replaces the tier for its agents: copy into it the ``config.models`` of the tier they should run on (see **A preset you create** in `configuration.md`).
 - **Identifiers come from listings.** `list_providers` searches what a workspace can connect (``q``, and ``category`` set to ``integration``, ``channel`` or ``asset``), each entry with the exact ``type`` its create takes and a ``tool_count`` as a hint of how many tools it carries. It does **not** embed the tools themselves. Integration entries do embed the event ``triggers`` the integration can fire agents from, each with the ``slug`` to pass as ``trigger_slug`` and, for Composio entries, the ``config_keys`` its ``trigger_config`` accepts, and this is the only place to discover them (see **Triggers** in `building.md`). An integration entry's ``connection`` says what connecting it takes: ``available`` connects as usual, ``unavailable`` means the platform cannot connect it through that provider yet and refuses its create, so turn to another entry for the same app or to **When a remote handshake fails** in `wiring.md`, and ``not_needed`` means runs use it with no integration at all.
 - **Finding a toolkit's tools.** `list_toolkit_tools` takes a toolkit identifier as ``name`` (any backing: integration, asset, channel, or Composio/Pipedream slug) and lists that toolkit's tools, each tool's name and description (the names also being what a backing's tool rules and an approval's ``exempt`` take). When you know the job but not the toolkit, `search_tools` ranks the workspace's connected tools against a plain-language ``q``, each hit carrying its ``parameters`` schema and the instance it runs on. Pass ``provider`` (``NATIVE`` / ``COMPOSIO`` / ``PIPEDREAM``, from the `list_providers` entry) when the name exists under more than one, since an ambiguous name without it is rejected with the options. For ``MCP`` pass ``integration_id`` instead: the catalog lives on the connected server, so it's listed live per integration.
@@ -38,6 +40,7 @@ Reading rules that hold in every file:
 - **Read resources through their operations.** Every resource answers its own representation: `list_*` pages through it newest first and filters by the fields it declares, `get_*` reads one in full, and `expand` embeds a related row (`get_agent` with ``expand=preset``). There are no tables to inspect and no `data` bags to dig through: a field the representation does not answer is not part of the platform's surface. See **Reading resources** in `data.md` for paging, filters, merges and the error shape.
 - **Writes are merges.** An `update_*` changes only the fields it is sent, a null clearing a field that may be cleared. Send ``If-Match`` with the ``etag`` you read to refuse a write when the row moved since, and an ``Idempotency-Key`` on a create or a start so a retried call never does the work twice (a run's own calls send theirs on their own).
 - **Files.** Every file lives on a disk: a run's, an agent's, a preset's or a shared one. `get_run`, `get_agent` and `get_preset` list the disks they see under ``mounts``, each with its ``disk_id``, and `list_files` with a ``disk_id`` lists the files stored there, each with its ``id`` and its ``path`` (relative, e.g. ``downloads/report.xls``, ``path`` for one file, ``path_prefix`` for one folder). `get_file` takes that id as its ``file_id``. Over the MCP, `get_file` answers a short-lived link to fetch the bytes yourself: there is deliberately no raw-bytes tool, since bytes through a text tool channel would arrive corrupted. From a run, `get_file` with the ``file_id`` and an ``output_path`` lands the file in your sandbox. On either surface, when you need more than a couple of files, call `create_file_archive` instead: one link to a zip of a disk's files (``path_prefix`` narrows it to one folder), fetched (with ``curl`` from a run) and unzipped in a single round trip. Writing files is `agents.md`'s **Resource files**.
+- **Platform changelog.** Recent platform releases and API updates are published at ``https://api.vibetasking.com/changelog`` (append ``?raw=true`` for plain Markdown when checking recent changes).
 
 ## The files
 
@@ -61,12 +64,19 @@ A file whose area needs a fact about the account says so: skip it while the fact
   - It also covers referrals and partner tools (billing, premiums, seats, quality and earnings for a partner membership).
 - `costs.md`: credit metering, diagnosing spend and price changes, own subscription limits and fallbacks, and cost optimization levers.
   - It also covers plans, credit top-ups, auto-recharge and partner client billing.
-- `sites.md`: web apps on a SITE asset, built one way: deploying and editing a site, its server code and secrets, signing people in through the database's auth and its email sender, data and files on the SUPABASE asset, calling the API from the app, selling with the STRIPE asset, and installing a site as a native desktop app on a connected computer with `window.vibetasking` (notifications, tray, global shortcuts, window controls, local files and commands, and OS keychain `/v1` auth).
-- `verticals.md`: custom or white label VibeTasking frontends on a SITE asset: browser direct `/v1` calls with a Supabase Auth user session bearer token, `app_origin` routing for custom domains and OAuth popups, copy ready TypeScript starter modules for typed `/v1` calls, direct browser SSE streaming, Broadcast from Database live sync, previews, voice calls, speech, and direct `/connect/api` flows.
+- `sites.md`: web apps on a SITE asset: choosing between SUPABASE asset auth (default for visitors, customers, and apps with their own Postgres tables) and VibeTasking OAuth 2.1 login (for workspace members acting on `/v1` resources), deploying and editing a site, server code and secrets, database auth and email sender, data and files on the SUPABASE asset, calling the API from server code, selling with the STRIPE asset, and installing a site as a native desktop app on a connected computer with `window.vibetasking`.
+- `verticals.md`: VibeTasking OAuth 2.1 PKCE login for VibeApps and white label frontends on a SITE asset: registering a site's public PKCE client (`update_site_oauth`, `get_site_oauth`, `delete_site_oauth`), workspace pinned consent, copy ready TypeScript starter modules for OAuth PKCE, typed `/v1` calls, direct browser SSE run streaming, previews, voice calls, and speech.
 - `disks.md`: named disks (the workspace's Brain and standalone disks), making and sharing them, attaching them to agents, presets, runs or sites, searching their files and citing them, teaching them, reading raw Brain captures (`get_disk_log`, `search_logs`), and the Brain and its curator.
 - `app.md`: what a person does in the app, in the Chrome extension, and with the desktop connector, and the operation that makes the same change where there is one: workspace and account settings (General, Plan & billing, People & permissions, Security Sign in/SSO/SCIM/Privacy/Network/Activity, Coordinator, How your agents work, Code of conduct, AI providers, Developers and MCP access, Profile, Preferences, Notifications, Referrals), Analytics, sharing a run, VibeTasking Line and Hubs, Partner Console, recording a task and learning a procedure from desktop episodes, the Chrome extension (install link, connecting a browser, pinning a browser, side panel), connecting a computer (direct install commands, macOS screen grants, Chrome bridge, putting an agent or chat on it, SSH reach, CLI session recording and backfill, computer instructions and automatic CLI plugin setup, desktop apps, device permissions and gates, standalone CLI), dictating and talking with the Coordinator, taking over a channel conversation, and the Academy.
+- `staff.md`: VibeTasking staff console operations (routing, platform accounts and pools, billing limits, flags, demos, finances, promotions, payouts, support and partner admin). Read only when `get_me` answers ``support`` true.
+
+## App names
+
+The app shows people plain names rather than API names: the Vault and its vault items are **Secrets** (Secretos), assets are **Resources** (Recursos), triggers are **Automatic starts** (Inicios automáticos), cases are **Quality checks** (Controles de calidad), insights are **Suggestions** (Sugerencias), the workspace's brain disk is the **Brain** (Cerebro), any other named disk is a **disk** (disco), and presets are **Presets** (Configuraciones). A run a person talks in is a **chat**, and a contact's run on a channel is a **conversation** (conversación).
 
 ## First contact and billing
+
+Start every session with `get_me`. It names your profile, the workspace the key is pinned to (``null`` for a key across every workspace), the ``workspaces`` the profile belongs to with the role held in each, and the ``partners`` it belongs to. When it answers ``support`` true, the key is a VibeTasking staff member's own: read `staff.md` for staff workspace reach and staff console operations.
 
 Then `get_billing` on the workspace you will act in: the plan, the account type and the spendable balance govern everything that follows, and a fresh account starts on a trial balance.
 
@@ -99,6 +109,7 @@ Companion files, each in this skill's folder beside this file:
 - runs.md
 - runtime.md
 - sites.md
+- staff.md
 - verticals.md
 - webhooks.md
 - wiring.md
