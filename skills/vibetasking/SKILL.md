@@ -80,14 +80,13 @@ Start every session with `get_me`. It names your profile, the workspace the key 
 
 Then `get_billing` on the workspace you will act in: the plan, the account type and the spendable balance govern everything that follows, and a fresh account starts on a trial balance.
 
-Everything runs on workspace credits, which people buy at 100 per euro, so one credit costs a euro cent and a cost reads to a person in euros.
+Everything runs on workspace credits, which people buy at 100 per euro (one credit equals one euro cent). Usage, run, and resource costs are stated in credits, and when you also give the euro equivalent (for example, when a person asks in euros), pair it with the credits (for example, `453 credits (€4.53)`), never euros on their own, so it stays clear the cost is drawn from workspace credits rather than charged directly in euros. Only subscription plans and credit packages from `list_plans` are priced directly in euros.
 
 Two shapes cover most users:
 
 - **One workspace, one subscription.** The user builds for themselves, in their own workspace.
-- **A builder working for clients.** The user builds automations for other companies. Each client gets its own workspace: `create_workspace` with the client's name, build there, then `create_invitation` to bring the client in as ``OWNER`` once the automation stands so the client runs the workspace, its members and its billing beside you, and can release you. On a personal workspace you are its ``OWNER``. With ``partner_id``, the partner organisation's ``OWNER``s join as ``OWNER`` and a partner ``ADMIN`` creator joins as ``ADMIN`` (so a partner ``ADMIN`` has a partner ``OWNER`` send the client's ``OWNER`` invitation). A key across every workspace reaches the new workspace at once.
-
-A key pinned to one workspace cannot create or reach another: client work needs a connection across every workspace, or a key minted with `create_key` and no ``workspace_id``. A demo account that was never signed up cannot create workspaces, invite members, mint keys or buy: those operations answer 403 until the account is claimed in the app, so send the user there first.
+- **A builder working for clients.** The user builds automations for other companies. Each client gets its own workspace: `create_workspace` with the client's name, build there, then `create_invitation` to bring the client in as ``OWNER`` once the automation stands so the client runs the workspace, its members and its billing beside you, and can release you. On a personal workspace you are its ``OWNER``. With ``partner_id``, the partner organisation's ``OWNER``s join as ``OWNER`` and a partner ``ADMIN`` creator joins as ``ADMIN`` (so a partner ``ADMIN`` has a partner ``OWNER`` send the client's ``OWNER`` invitation). A key across every workspace or a Hub reaches the new workspace at once.
+  - Clients who want to manage their workspace from a messaging app rather than the web app can use a **VibeTasking line** (see **VibeTasking Line and Hubs** in `app.md`): `list_lines` returns every currently live line with its channel type, address, and direct link (check it before naming specific platforms), and calling `create_invitation` without ``email`` produces a link invitation with the web link plus prefilled links for open lines that support prefilled invite messages (such as WhatsApp and Telegram) so a new client joins and binds their Coordinator chat in one step.
 
 ## Mentions
 

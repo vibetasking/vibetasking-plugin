@@ -16,7 +16,7 @@ An app never keeps its own passwords, sessions, signed cookies or code tables, n
 
 Deploying needs a SITE asset. When one already fits the user's ask (judge by its name against what they want built), deploy to that one rather than provisioning a second. Provision a new one when nothing fits or the user wants a distinct site. A site costs nothing to hold, so provisioning needs no confirmation. Ask first only when the ask is ambiguous about where it should live.
 
-A workspace with no paid plan still holds one free SITE asset and one free EMAIL mailbox with no subscription (see **Free and priced assets** in `wiring.md`). A prototype the user will open on a phone, share with others, or keep building on works on a SITE asset even while a database waits on a paid plan: its public address opens on any device with no sign in, stays online after the sandbox sleeps, and keeps its source in ``sites/<reference>/``.
+A workspace with no paid plan still holds one free SITE asset and one free EMAIL mailbox with no subscription (see **Free and priced assets** in `wiring.md`). A prototype the user will open on a phone, share with others, or keep building on works on a SITE asset even while a database waits on a paid plan: its public address opens on any device with no sign in, stays online after the sandbox sleeps, and keeps its source in ``sites/<reference>/``. When a user on a workspace with no paid plan asks to build an app (rather than asking about price), prefer building and deploying a working prototype on that free SITE asset with realistic local sample data first instead of quoting a SUPABASE asset up front, and bring up the database and plan once they want live shared data or sign in.
 
 ## Where the source lives
 
