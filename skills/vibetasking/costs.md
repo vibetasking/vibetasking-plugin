@@ -25,7 +25,7 @@ When a user or partner asks why spend jumped, why one run cost more than another
 3. **Find the top runs and inspect their breakdown.**
    - Call `list_runs` with ``sort`` set to ``-credit_used`` (narrowed by ``agent_id``, ``variant`` or ``created_gte``) to surface the highest-spending runs directly.
    - On each outlier run, call `get_run_costs` with ``run_id``. Read:
-     - ``models``: every model called (main agent, sub-agents, specialists, auxiliary), its ``requests`` count, and its ``source`` (``own`` for the workspace's own account or subscription, ``vibetasking`` for VibeTasking's providers, or ``mixed`` when both an own provider and VibeTasking served the same model in this run).
+     - ``models``: every model called (main agent, sub-agents, auxiliary), its ``requests`` count, and its ``source`` (``own`` for the workspace's own account or subscription, ``vibetasking`` for VibeTasking's providers, or ``mixed`` when both an own provider and VibeTasking served the same model in this run).
      - ``breakdown``: billed usage credits split cleanly across ``models``, ``compute`` (sandbox compute), ``other`` (metered tools and native tool fees) and ``auxiliary`` (platform calls around the run).
      - ``stipend_credits`` and ``floor``: any partner per-run fee or minimum floor added on top.
      - ``waived_credits``, ``included_share`` and ``free_credits``: what Coordinator included use, a recorded local session, a partner allotment, or a free window covered.
@@ -44,6 +44,10 @@ When a user or partner asks why spend jumped, why one run cost more than another
 6. **Partner-level checks (Partner Coordinator and partner admins).**
    - Call `get_partner_billing` for partner-wide balance, shared client billings and allotments, `get_partner_client_billing` for one client's billing shape, `get_partner_client_premiums` and `preview_partner_client_premiums` for workspace or per-agent multipliers/stipends/floors, `list_partner_movements` and `list_partner_months` for billed history and monthly totals, and `get_partner_earnings` for commission and payout state.
 
+# What a case costs and catches
+
+`list_evaluation_checks` breaks down evaluations by case and agent. Compare `get_evaluation_stats` and `list_evaluations` with the runs that triggered them. Look for useful interventions, overrides, missed mistakes, duplicate coverage and the cost of checking each run. More flags may mean better detection. A rare but costly failure can justify a quiet check. Consider a narrower condition or a rehearsal example where it preserves protection. A change to a live safeguard deserves evidence about what would get through and the owner's decision where required.
+
 # Keeping spend under control
 
 Base every recommendation on what the live state above actually shows, and state the concrete tradeoff before making changes.
@@ -55,9 +59,9 @@ Base every recommendation on what the live state above actually shows, and state
   - **Preventing silent credit spillovers when a subscription hits its limit:** explain the two choices on ``config.models.turn`` entries. ``provider: "automatic"`` keeps runs going by falling back to VibeTasking credits whenever the subscription hits its 5-hour or 7-day limit, whereas pinning ``provider`` to the subscription's ``account_id`` (from `list_accounts`) keeps that agent strictly on the subscription and stops the run if the limit is reached instead of billing full model credits. Add a second entry (such as a lighter model or another connected subscription) if the user wants a controlled fallback chain.
   - **Enterprise API accounts:** Enterprise workspaces can also connect their own OpenAI, Anthropic, Google Gemini, Azure OpenAI, AWS Bedrock (with `get_account_trust` returning the IAM trust policy's principal, external ID and permissions), Google Vertex or OpenAI-compatible accounts under **Settings > Connections > AI providers** (**AI provider keys** / **Claves de proveedores de IA**).
 
-- **Right-size model tiers, effort and specialists.**
+- **Right-size model tiers, effort and sub-agents.**
   - Compare tiers using ``relative`` from `get_purposes` (passing ``agent_id`` for that agent) rather than guessing from tier badges: moving from ``Ultra`` to ``Balanced`` or ``Efficient`` cuts per-turn model spend substantially, while switching tier on an agent turn whose ``on`` is ``own`` saves no credits on the model itself. Before switching a live agent's tier or effort, benchmark the candidate safely against its examples with `test_agent` (passing ``preset_id``, optional ``config``, and ``trials`` up to 5, using ``config`` when the agent pins its own ``config.models`` since agent settings take precedence over a candidate ``preset_id``) so you report measured pass rate stability and credits per run.
-  - Lower ``effort`` on ``config.models.turn`` entries where deep reasoning is unnecessary, and check whether heavy runs are calling the ``browser`` specialist where ``web_search`` or ``curl`` suffices.
+  - Lower ``effort`` on ``config.models.turn`` entries where deep reasoning is unnecessary, and check whether heavy runs browse where ``web_search`` or ``curl`` suffices, or dispatch sub-agents on a costlier preset than their work needs.
 
 - **Trim per-run overhead and agent architecture.**
   - Split fan-out tasks into a lightweight launcher plus per-item agent runs so one conversation's context does not grow quadratically across items (see **Architect for cost** in `building.md`).

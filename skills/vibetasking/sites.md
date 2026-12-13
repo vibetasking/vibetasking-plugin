@@ -47,7 +47,7 @@ When a person cannot sign in after opening a bare ``share_preview`` link, they m
 
 ## Design
 
-From a run, before you build a new site or redesign one, read ``system/skills/vibetasking/rules/frontend-design.md``: decide palette, type and layout for this subject before writing code, and check the plan against the generic looks it lists. A small edit keeps the design the site already has. Two readings of that guide here:
+From a run, before you build a new site or redesign one, read ``system/skills/vibetasking/rules/frontend-design.md``: decide palette, type and layout for this subject before writing code, and check the plan against the generic looks it lists. A small edit keeps the design the site already has. Checks when applying that guide here:
 
 - Where it says to confirm the subject with the client, ask only when a person is behind the conversation. With nobody behind it, choose the subject, audience and job from the brief and say what you chose in your reply.
 - Its critique pass runs on the preview: open it with the browser, take a full page ``capture_screenshot``, and fix what you see before deploying. The sandbox's browser is not signed in to the app, so it opens ``http://127.0.0.1:<port>`` rather than the link, an address a network policy gates like any host. In local browsing the browser is the user's own and opens the link.

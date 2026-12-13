@@ -8,10 +8,10 @@ description: PDF generation and Word document styling, plus reading, merging and
 
 ## When to use this skill
 
-- **PDFs** from HTML: reports, proposals, invoices, certificates,
-  one-pagers, dashboards, articles. Use **flow layout** when content
-  length is unpredictable. Use **page layout** for designed-per-page
-  documents. See `reference/html-pdf.md`.
+- **PDFs** from HTML: designed reports, proposals,
+  invoices, certificates, one-pagers, dashboards, and visual marketing layouts.
+  Use **flow layout** when content length is unpredictable. Use **page layout**
+  for designed-per-page documents. See `reference/html-pdf.md`.
 - **Word `.docx`** documents: when the user explicitly asks for a
   Word file. Otherwise prefer PDF.
 - For **slide decks** (PDF or PowerPoint), use the `presentations`
@@ -82,9 +82,8 @@ progressively more aggressive presets, capped at 20 MB.
 To read, merge, split, rotate or OCR one, or fill its form (fillable or
 not), read `system/skills/documents/rules/pdf/pdf.md`, and `forms.md` beside
 it for a form. Its `scripts/` paths are relative to
-`system/skills/documents/rules/pdf/`. A PDF you create still goes through
-`html_to_pdf` above, never reportlab. Like the Word guide, it lives only
-inside a run.
+`system/skills/documents/rules/pdf/`. A PDF you create still goes through `html_to_pdf` above, never reportlab.
+Like the Word guide, it lives only inside a run.
 
 ---
 

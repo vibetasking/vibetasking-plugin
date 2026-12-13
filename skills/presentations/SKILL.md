@@ -53,7 +53,7 @@ locally if you need reliability across re-renders.
 
 HTML slides are rendered as static snapshots: CSS animations and
 transitions do not appear in the PDF or PPTX. For animated
-presentations, use the **Remotion skill** instead (full motion
+presentations, use the **HyperFrames skill** instead (full motion
 graphics, entrance effects, data visualizations as video).
 
 ## PPTX conversion
@@ -61,16 +61,14 @@ graphics, entrance effects, data visualizations as video).
 `html_to_pptx.py` screenshots each slide at 2x resolution and embeds
 the images in a `.pptx`. Slides become pixel-perfect images, which
 means: the PPTX is not editable as text. Always QA the PDF first.
-If text editability matters, ship the PDF, or build the deck natively
-with PptxGenJS instead of the HTML pipeline.
 
 ## Native and edited PowerPoint files
 
-Building a deck natively with PptxGenJS, editing an existing deck or
-filling a template follows the guide at
-`system/skills/presentations/rules/pptx.md`: its pptxgenjs gotchas, the
-unzip, edit and zip workflow, the slide scripts and the validator. Inside
-a run:
+**Alternative path (templates, deep OOXML edits, or PptxGenJS):** editing
+complex existing decks, filling intricate templates, or authoring with
+PptxGenJS follows the guide at `system/skills/presentations/rules/pptx.md`:
+its pptxgenjs gotchas, the unzip, edit and zip workflow, the slide scripts
+and the validator. Inside a run:
 
 - Its `scripts/` paths are relative to `system/skills/presentations/rules/`,
   so a call reads
