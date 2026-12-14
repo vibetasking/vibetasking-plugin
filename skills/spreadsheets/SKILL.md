@@ -11,24 +11,6 @@ description: Create, read, edit and check Excel workbooks and Google Sheets spre
 
 ## Commands
 
-### Excel
-
-```bash
-list_toolkit_tools(name="excel")                                # list all actions
-get_toolkit_tool(name="excel", tool="excel_create_excel_workbook")          # show parameters for an action
-call_toolkit_tool(name="excel", tool="excel_create_excel_workbook", integration_id="<integration_id>", args={"filepath": "report.xlsx"})
-call_toolkit_tool(name="excel", tool="excel_write_data_to_excel", integration_id="<integration_id>", args={"filepath": "report.xlsx", "sheet_name": "Sheet1", "data": [["Name", "Qty"], ["Ada", 3]], "start_cell": "A1"})
-```
-
-- `call_toolkit_tool(name="excel", tool="excel_create_excel_workbook", integration_id="<integration_id>", args={})` also creates Sheet1. Never call `call_toolkit_tool(name="excel", tool="excel_create_excel_worksheet", integration_id="<integration_id>", args={})` unless you need an additional one.
-- Always set `include_ranges=True` when calling `call_toolkit_tool(name="excel", tool="excel_get_workbook_metadata", integration_id="<integration_id>", args={})`.
-- Always provide `start_cell` when calling `call_toolkit_tool(name="excel", tool="excel_write_data_to_excel", integration_id="<integration_id>", args={})`.
-- Always call `call_toolkit_tool(name="excel", tool="excel_validate_all_formulas", integration_id="<integration_id>", args={})` after writing data. It checks formula syntax and references only. It does not compute values or catch runtime errors like `#DIV/0!`. See "Formula recalculation" below.
-- `call_toolkit_tool(name="excel", tool="excel_read_data_from_excel", integration_id="<integration_id>", args={})` returns formula cells as formula strings, not computed values.
-- `excel` writes save in place on the target file, and every call loads and re-saves the whole workbook. Copy the user's original before editing it unless the task explicitly asks for an in-place edit, and batch bulk changes into one Python script rather than many CLI calls on a large file.
-- Use English function names, commas as separators, periods for decimals, regardless of language.
-- Prefer formulas that also work in Google Sheets. Keep formulas simple.
-
 ### Google Sheets
 
 ```bash
@@ -63,13 +45,15 @@ For bulk work on `.xlsx` files, a Python script in your shell beats many CLI cal
 
 ## Formula recalculation
 
+Use English function names, commas as separators and periods for decimals regardless of language. Prefer simple formulas that also work in Google Sheets.
+
 Neither `excel` actions nor openpyxl compute formula values. They store formula strings, so many viewers show 0 or blank, and reads return the formula text. After writing formulas, recalculate headlessly and deliver the recalculated copy:
 
 ```bash
 libreoffice --headless --convert-to xlsx --outdir recalculated file.xlsx
 ```
 
-- Verify computed values by reading the recalculated copy with openpyxl `data_only=True`. Remember `call_toolkit_tool(name="excel", tool="excel_read_data_from_excel", integration_id="<integration_id>", args={})` returns formula strings, so it cannot do this.
+- Verify computed values by reading the recalculated copy with openpyxl `data_only=True`.
 - Scan the recalculated values for `#DIV/0!`, `#REF!`, `#VALUE!`, `#N/A`, and `#NAME?`. Deliver with zero formula errors.
 
 Inside a run, `python system/skills/spreadsheets/rules/scripts/recalc.py file.xlsx` does both in one step: it recalculates the file in place and answers JSON with `total_errors` and the cells holding each error type. Trust `total_errors` over the cell list, which stops at a hundred per type. Before building a financial model, or choosing formulas the recalculation must evaluate (LibreOffice cannot evaluate `XLOOKUP`, `FILTER` or the other spilling functions), read `system/skills/spreadsheets/rules/xlsx.md`. Its `scripts/` paths are relative to `system/skills/spreadsheets/rules/`.
@@ -91,7 +75,7 @@ When comparing documents or sheets, be especially mindful of messy data.
 
 - It's likely an item in one document maps to multiple items in the other.
 
-When each row needs its own written reasoning or justification, write those texts yourself with your file writing tool, `excel_write_data_to_excel` or `googlesheets_values_update`. Text a script assembles from formulas or templates repeats itself and misses what is particular to each row. Use the shell for the number crunching, and write long runs of text in batches.
+When each row needs its own written reasoning or justification, write those texts yourself with your file writing tool or `googlesheets_values_update`. Text a script assembles from formulas or templates repeats itself and misses what is particular to each row. Use the shell for the number crunching, and write long runs of text in batches.
 
 ## Data verification
 
