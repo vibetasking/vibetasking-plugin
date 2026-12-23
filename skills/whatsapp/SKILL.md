@@ -1,10 +1,8 @@
 ---
 name: whatsapp
-description: Send WhatsApp Business Cloud API messages (free-form text, approved templates,
-  media, location, contact cards, interactive buttons and lists) with the complete
-  argument shape of every send, manage templates and the business profile, follow
-  the 24-hour customer service window rules, and operate WhatsApp Web in the browser.
-  Read it before the first WhatsApp send.
+description: Read and send WhatsApp messages through WhatsApp Web or a WhatsApp Business
+  Cloud API channel. Covers chats, contacts, groups, files, voice notes, reactions,
+  templates and the Business reply window. Read before the first WhatsApp send.
 ---
 
 # WhatsApp (WhatsappToolkit)
@@ -13,7 +11,36 @@ The commands below carry each action's complete argument shape: call them
 as written. Over the MCP, `get_toolkit_tool` with ``name`` `whatsapp` shows the
 parameters of the management actions documented by name only.
 
-## Commands
+## WhatsApp Web
+
+A connected WHATSAPP asset links the WhatsApp or WhatsApp Business app on a phone. Its optional channel receives new messages and routes replies to the conversation. Check the selected account before acting. With the native toolkit, `whatsapp` on each tool is `web`, `business` or `both`. Only use actions the selected account supports.
+
+Use `list_conversations` and `get_conversation` to read chats. Pass the chat ID exactly as returned, including any suffix. An ID ending in `@lid` identifies a user and cannot be dialed as a number. Use `list_contacts`, `get_contact`, `list_group_members` and `list_reactions` for details. `mark_read` sends a read receipt.
+
+Send a reply with `send_message`, `send_file` or `send_voice_note`. For a new conversation use `send_first_message` with an international phone number. Only the Cloud API channel uses approved templates and the customer service window.
+
+### Pace on a linked account
+
+WhatsApp can restrict or ban a linked account that writes the way software does. It watches how many new chats the
+account opens, how many of them nobody answers, and how many people report or block it. Answering people who wrote
+first carries little risk.
+
+- Open few new chats, with people likely to answer, and write a first message that invites a reply. A campaign to many
+  people belongs on a WhatsApp Business channel with approved templates: say so before starting one from a linked account.
+- An account with little history can be blocked after two or three new chats. After it is connected or reconnected, leave
+  24 hours before opening new chats.
+- Leave 10 to 20 seconds between messages to different people. `send_first_message` waits for its turn, so call it for one
+  person at a time, never several at once.
+- When WhatsApp refuses a send because of the account's pace, stop sending from that account, tell the person and continue
+  later. Do not retry it, and do not switch to another of their accounts to get around the limit.
+
+### Manage groups
+
+`create_group` takes `members`, a list of international phone numbers or WhatsApp user IDs, and an optional `name`. It returns the new `chat_id` without sending a first message. Use `send_message` separately to write to the group.
+
+`add_group_member` takes `chat_id` and one `member`, an international number or user ID. It does not send a private invitation when WhatsApp refuses the addition. For `remove_group_member`, pass `chat_id` and the other person's `user.id` from `list_group_members` as `member`. Only a group admin can remove someone. A conversation restricted to its own contact cannot create a group or bring someone else into it.
+
+## WhatsApp Business commands
 
 ### Send a free-form text message
 
@@ -82,7 +109,7 @@ approval.
 
 Over the MCP, `get_toolkit_tool` shows the component shape of `create_template`.
 
-## Notes
+## WhatsApp Business notes
 
 - Omit `to`: every send defaults to the run's bound contact (the person
   this conversation is with). On contact-bound runs, an explicit `to`

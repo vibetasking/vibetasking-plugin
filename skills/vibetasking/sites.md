@@ -24,6 +24,14 @@ From a run, each SITE asset has a folder of its own, ``sites/<reference>/`` (its
 
 Over the MCP, start from the served bundle (`get_site_bundle_url`), edit, zip and deploy it, as **Operating an asset by type** in `delegating.md` says.
 
+## Starting a new app
+
+From a run, scaffold a new app inside ``sites/<reference>/`` from maintained upstream starters rather than hand writing project boilerplate from an empty folder:
+
+- For a client rendered app: ``cd sites/<reference> && npm create vite@latest . -- --template react-ts`` (or ``vanilla-ts`` for a lightweight page or tool).
+- For a full Cloudflare Pages and Functions project: ``cd sites/<reference> && npm create cloudflare@latest . -- --no-deploy``.
+- Allow the sandbox preview host in ``vite.config.ts`` right away: ``server: { host: true, allowedHosts: [process.env.PREVIEW_HOST] }``.
+
 ## Deploying
 
 `deploy_site` with the asset's id publishes built output as the new production version. From a run it takes the sandbox ``directory`` of that output, saves ``sites/<reference>/`` and zips the directory itself. The site and the Cloudflare account it runs on are the platform's, never yours to name. `list_site_deployments` lists the history, and `rollback_site_deployment` with a deployment id from it serves an earlier one again, or redeploy fixed output.
@@ -33,7 +41,8 @@ Over the MCP, start from the served bundle (`get_site_bundle_url`), edit, zip an
 - A site with no ``404.html`` at its root serves ``index.html`` for any path no file matches, so client side routing works as it is. Ship a ``404.html`` at the root for a real not found page instead. ``_headers`` and ``_redirects`` at the root apply, except a ``_redirects`` rule sending every path to ``index.html`` with a 200: it is dropped and makes the site a single page app even with a ``404.html``.
 - Every app ships a favicon: the platform wears it as the app's icon on its resource card, and an app without one shows a generic globe. Write a ``favicon.svg`` into the output directory holding one emoji that suits the app, ``<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🚀</text></svg>``, and declare it in the ``index.html`` head with ``<link rel="icon" type="image/svg+xml" href="/favicon.svg">``.
 - The platform previews the production site inside an iframe on its resource card. Never ship an ``X-Frame-Options`` header (a ``_headers`` file with ``DENY`` or ``SAMEORIGIN`` blanks that preview). When the app needs clickjacking protection, set ``Content-Security-Policy: frame-ancestors 'self' https://app.vibetasking.com`` instead. A deploy whose headers block that preview answers with a ``frame_warning``. When it appears, fix the headers and redeploy before reporting success.
-- Share the production URL with the user when the deploy succeeds, and check the deployed site with the browser when the change matters.
+- Every deploy also returns a ``verification`` object (``status`` as ``"ok"``, ``"warning"`` or ``"inconclusive"``, ``http_status``, ``content_type``, ``bundle_warnings``, ``warnings``, and ``reason``) checking that ``index.html`` exists at the bundle root, public static HTML and JavaScript files leak no secret prefixes (warning if the 16 MiB scan budget is exceeded), and the live URL answers HTTP 2xx or 3xx with a non empty body. Treat ``verification`` warnings (``status`` ``"warning"`` or non empty ``warnings``) just like ``frame_warning``: fix the underlying bundle or server fault and redeploy before reporting success. When ``status`` is ``"inconclusive"`` (``reason`` names a transient probe timeout or transport error), verify the live URL directly in the browser rather than blindly redeploying unchanged output.
+- Before reporting done, open the deployed production URL in the sandbox browser at both desktop and mobile viewports, inspect console errors and network responses for broken scripts, stylesheets, images or API routes, fix any defects found and redeploy, then share the verified production URL with the user.
 
 ## Showing work in progress
 
