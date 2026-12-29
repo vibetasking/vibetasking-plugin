@@ -10,12 +10,11 @@ from pptx import Presentation
 from pptx.util import Inches
 
 # Reuse the documents skill's shared Chromium launcher (bundled Chromium, then
-# system Chrome fallback) so a missing bundled browser doesn't break export.
+# system Chrome fallback) and the print layout its PDF export renders.
 _PDF_LIB_PATH = Path(__file__).resolve().parent.parent.parent / "documents" / "scripts" / "_pdf_lib.py"
 _spec = importlib.util.spec_from_file_location("_pdf_lib_shared", _PDF_LIB_PATH)
 _pdf_lib = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_pdf_lib)
-launch_chromium = _pdf_lib.launch_chromium
 
 # A4 landscape in inches
 _SLIDE_WIDTH = Inches(11.6929)
@@ -44,18 +43,19 @@ async def html_slides_to_pptx(html_path: str, output_path: str) -> str:
 
     try:
         async with async_playwright() as p:
-            browser = await launch_chromium(p, headless=True)
+            browser = await _pdf_lib.launch_chromium(p, headless=True)
             context = await browser.new_context(
                 viewport={"width": _VIEWPORT_WIDTH, "height": _VIEWPORT_HEIGHT},
                 device_scale_factor=_DEVICE_SCALE_FACTOR,
             )
             page = await context.new_page()
 
-            await page.goto(
-                f"file://{html_path}",
-                wait_until="networkidle",
-                timeout=60000,
+            html = _pdf_lib.ensure_document_structure(
+                Path(html_path).read_text(encoding="utf-8"),
+                fixed_layout=True,
+                landscape=True,
             )
+            await _pdf_lib.load_print_layout(page, html, wait_until="networkidle", timeout=60000, url=Path(html_path).as_uri())
 
             slides = await page.query_selector_all(".page")
             if not slides:

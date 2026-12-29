@@ -77,7 +77,11 @@ python system/skills/documents/scripts/optimize_pdf.py path/to.pdf
 ```
 
 Same cascade as `html_to_pdf` uses: pymupdf clean, then ghostscript at
-progressively more aggressive presets, capped at 20 MB.
+progressively more aggressive presets, capped at 20 MB. A PDF that needs
+a password or is damaged is left unchanged and the script exits 2.
+Decrypt a locked one first with
+`qpdf --password=<password> --decrypt in.pdf out.pdf`. A damaged one may
+have lost content, so ask for a new copy.
 
 To read, merge, split, rotate or OCR one, or fill its form (fillable or
 not), read `system/skills/documents/rules/pdf/pdf.md`, and `forms.md` beside

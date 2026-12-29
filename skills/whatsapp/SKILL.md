@@ -61,7 +61,11 @@ call_toolkit_tool(name="whatsapp", tool="send_template_message", channel_id="<ch
 
 `list_templates` returns each approved template's `variables.body` /
 `header` / `buttons` counts: pass exactly that many strings, in order, as
-`body_variables` / `header_variables` / `button_url_variables`.
+`body_variables` / `header_variables` / `button_url_variables`. Named
+placeholders (`{{order_id}}`) take their values in the order they first
+appear. A template
+whose header is an image, video, document or location cannot be sent with
+this command, so the list leaves it out.
 
 ### Send media
 
@@ -72,7 +76,8 @@ call_toolkit_tool(name="whatsapp", tool="send_media", channel_id="<channel_id>",
 Provide exactly one source: `link` (public URL, Meta fetches it),
 `media_id` (from a prior `upload_media`), or `file_path` (sandbox-relative,
 uploaded for you). `media_type` is one of `image`, `video`, `audio`,
-`document`, `sticker`. Only delivers inside the 24-hour window.
+`document`, `sticker`. Audio and stickers take no `caption`: send the text
+with `send_message`. Only delivers inside the 24-hour window.
 
 ```bash
 call_toolkit_tool(name="whatsapp", tool="upload_media", channel_id="<channel_id>", args={"file_path": "brochure.pdf"})
@@ -91,7 +96,8 @@ call_toolkit_tool(name="whatsapp", tool="send_interactive_list", channel_id="<ch
 ```
 
 `send_interactive_buttons` takes up to 3 buttons. `send_interactive_list`
-takes up to 10 rows. Both are free-form sends, so the 24-hour window rule
+takes up to 10 rows. More than that, or a label too long to show whole, is
+refused and nothing is sent. Both are free-form sends, so the 24-hour window rule
 applies. The tapped button/row `id` comes back as the contact's next
 inbound message.
 
@@ -112,9 +118,10 @@ Over the MCP, `get_toolkit_tool` shows the component shape of `create_template`.
 ## WhatsApp Business notes
 
 - Omit `to`: every send defaults to the run's bound contact (the person
-  this conversation is with). On contact-bound runs, an explicit `to`
-  addressing anyone else is rejected unless external recipients are
-  enabled in the settings of the channel this conversation is on. Don't assume it's allowed. Runs
+  this conversation is with). On contact-bound runs, and in the tasks they
+  start, an explicit `to` addressing anyone else is rejected unless the
+  settings of the channel this conversation is on list them or let it reach
+  anyone. Don't assume it's allowed. Runs
   with no bound contact must pass `to` explicitly, in E.164 format
   (e.g. `+34600123456`).
 - Meta's 24-hour customer service window gates free-form sends

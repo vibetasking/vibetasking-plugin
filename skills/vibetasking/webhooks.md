@@ -68,7 +68,7 @@ Store such a credential as a Vault item whose ``allowed_hosts`` names the destin
 
 ### The URL is written once
 
-A Slack, Discord, Teams or Google Chat webhook URL is itself the credential. So once a webhook with a template is saved, its ``url`` reads as its origin followed by ``/…`` (``https://hooks.slack.com/…``), and the rest is never answered again. To change it, send the whole URL again. Those destinations need no ``secret()``: the URL is all they ask for, unless the workspace already keeps it in the Vault, as **Secrets** shows.
+A Slack, Discord, Teams or Google Chat webhook URL is itself the credential. So once a webhook with a template is saved, its ``url`` reads as its origin followed by ``/…`` (``https://hooks.slack.com/…``), and the rest is never answered again. To change it, send the whole URL again. Removing the template (``template`` null) takes the whole ``url`` in the same call too. Those destinations need no ``secret()``: the URL is all they ask for, unless the workspace already keeps it in the Vault, as **Secrets** shows.
 
 ## How a templated webhook is delivered
 

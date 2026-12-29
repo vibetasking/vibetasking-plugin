@@ -1,6 +1,8 @@
 import argparse
 import asyncio
+import base64
 import json
+import mimetypes
 import sys
 from pathlib import Path
 
@@ -8,13 +10,30 @@ from playwright.async_api import async_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from _pdf_lib import MEASURE_PAGES_JS, ensure_document_structure, launch_chromium, load_print_layout, uses_fixed_layout
+from _pdf_lib import (
+    MEASURE_PAGES_JS,
+    embed_images,
+    ensure_document_structure,
+    launch_chromium,
+    load_print_layout,
+    uses_fixed_layout,
+)
+
+
+async def _embed_image(src: str) -> str | None:
+    """The data URI of a local image, its path relative to the run folder as `html_to_pdf` reads it, None for any other."""
+
+    if src.startswith(("data:", "http://", "https://")):
+        return None
+    mime = mimetypes.guess_type(src)[0] or "image/png"
+    return f"data:{mime};base64,{base64.b64encode(Path(src).read_bytes()).decode()}"
 
 
 async def measure(html: str, *, landscape: bool) -> dict:
-    # Measure with the same injected base CSS the renderer uses (box-sizing,
-    # break rules), so a validate pass can't diverge from the render verdict.
+    # Measure with the base CSS (box-sizing, break rules) and the embedded images the renderer uses,
+    # so a validate pass can't diverge from the render verdict.
     html = ensure_document_structure(html, fixed_layout=uses_fixed_layout(html), landscape=landscape)
+    html = await embed_images(html, _embed_image)
     viewport = {"width": 1122, "height": 794} if landscape else {"width": 794, "height": 1122}
     async with async_playwright() as p:
         browser = await launch_chromium(p, headless=True, timeout=30000)
@@ -87,8 +106,8 @@ def main() -> int:
 
     try:
         result = asyncio.run(measure(html, landscape=args.landscape))
-    except Exception as exc:  # noqa: BLE001  # any render failure is reported as exit 2
-        print(f"Error: failed to render HTML in Chromium: {exc}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001  # any failure is reported as exit 2
+        print(f"Error: failed to measure the HTML: {exc}", file=sys.stderr)
         return 2
 
     if args.json:

@@ -24,7 +24,7 @@ Conversation:
 |---|---|---|
 | `whoami` | — | own `member_id`, `name`, `public_identifier`, `headline`, `premium_features`, and the `organizations` (company pages) this account can act as: cheapest auth check |
 | `list_conversations` | `limit` (default 20), `cursor` | inbox, most recent first: `chat_id`, `contact_member_id`, `name`, `unread`, `last_activity` |
-| `get_conversation` | `limit` (default 20), `chat_id` | the messages of **this run's bound conversation**, oldest first, each with `from_me` and `message_id`. Pass `chat_id` (from `list_conversations`) to read a thread not bound to this run |
+| `get_conversation` | `limit` (default 20), `chat_id` | the messages of **this run's bound conversation**, oldest first, each with `from_me` and `message_id`. Pass `chat_id` (from `list_conversations`) to read another thread of the same inbox |
 | `send_message` | `text` (req), `recipient` (member id, defaults to the run's bound contact), `subject` (InMail only) | picks the transport itself: a plain DM to a 1st-degree connection, InMail to anyone else while credits last. An InMail send reports `transport` and `inmail_credits_left` and spends one credit |
 | `get_inmail_balance` | — | remaining InMail credits per pool (`premium`, `sales_navigator`, `recruiter`), null meaning no such subscription. Check it before sizing an outreach batch that reaches beyond 1st-degree connections |
 | `send_file` | `file_path` (sandbox-relative, 15MB max), `recipient` | needs an existing chat: send a text message first if this conversation has none |
@@ -51,7 +51,7 @@ Network and invitations:
 | `list_relations` | `limit` (default 50), `cursor` | 1st-degree connections, newest first |
 | `list_followers` | `limit` (default 50), `cursor` | who follows this account |
 | `list_following` | `limit` (default 50), `cursor` | who this account follows |
-| `send_invitation` | `member_id` (req), `note` (300 chars max) | connection request |
+| `send_invitation` | `member_id` (req), `note` (300 chars max) | connection request. In a contact's conversation it reaches other people only where `send_message` does |
 | `list_sent_invitations` | `limit` (default 50) | pending sent invitations, each with `invitation_id`, read across as many pages as `limit` needs |
 | `cancel_invitation` | `invitation_id` (req, from `list_sent_invitations`) | withdraw a stale invitation. LinkedIn blocks re-inviting the same person for weeks afterwards |
 | `list_received_invitations` | `limit` (default 50) | pending invitations others sent this account, each with `invitation_id`, the inviter, and any note |
@@ -65,7 +65,7 @@ Posts:
 |---|---|---|
 | `create_post` | `text` (req), `file_paths` (sandbox-relative), `external_link`, `mentions`, `as_organization` | publish as the member, or as a company page with an organization id from `whoami` |
 | `list_posts` | `identifier` (defaults to the account itself), `is_company`, `limit`, `cursor` | a member's or company page's posts with counters |
-| `get_post` | `post_id` (req) | one post's text and counters |
+| `get_post` | `post_id` (req, or the post's share URL) | one post's text and counters |
 | `comment_on_post` | `post_id` (req), `text` (req), `reply_to_comment_id`, `mentions`, `as_organization` | comment, or reply to a comment |
 | `react_to_post` | `post_id` (req), `reaction` (like/celebrate/support/love/insightful/funny), `comment_id`, `as_organization` | react to a post or one of its comments |
 | `list_post_comments` | `post_id` (req), `comment_id`, `limit`, `cursor` | a post's comments, or a comment's replies |
@@ -74,24 +74,25 @@ Posts:
 | `list_member_reactions` | `identifier` (req), `limit`, `cursor` | reactions a member has left |
 
 Jobs and recruiting (job postings work on any account. Pipeline actions need Recruiter,
-`save_lead` needs Sales Navigator):
+`save_lead` needs Sales Navigator). A posting lives on Classic or on Recruiter, and `service`
+(CLASSIC, the default, or RECRUITER) says which:
 
 | action | args | returns / notes |
 |---|---|---|
 | `list_job_postings` | `category` (active/draft/closed), `limit`, `cursor` | the account's job postings |
 | `create_job_posting` | `title`, `location`, `workplace` (ON_SITE/HYBRID/REMOTE), `description` (all req), `company_name` or `company_id`, `employment_status`, `screening_questions`, `auto_rejection_template` | creates a **draft**, nothing goes live |
 | `get_job_posting` | `job_id` (req), `service` (CLASSIC/RECRUITER) | state, counters, cost |
-| `edit_job_posting` | `job_id` (req), `title`, `location`, `workplace`, `description`, `employment_status` | only the fields passed change, and at least one is needed |
-| `publish_job_posting` | `draft_id` (req), `mode` (FREE default), `budget` | **PROMOTED modes spend the company's real LinkedIn job budget**: only with the user's explicit ask and budget |
-| `solve_job_checkpoint` | `draft_id` (req), `code` (req) | answer the verification code LinkedIn emails on publish |
+| `edit_job_posting` | `job_id` (req), `title`, `location`, `workplace`, `description`, `employment_status`, `hiring_project_id` | only the fields passed change, and at least one is needed. A Recruiter posting needs its `hiring_project_id` |
+| `publish_job_posting` | `draft_id` (req), `mode` (FREE default), `budget`, `service` | `published` with its `job_state`, or `checkpoint_required` while LinkedIn waits for a verification code. **PROMOTED modes spend the company's real LinkedIn job budget**: only with the user's explicit ask and budget |
+| `solve_job_checkpoint` | `draft_id` (req), `code` (req) | answer the verification code LinkedIn emails on publish, returning the same two statuses. Some accounts publish without a code and do not have this action |
 | `close_job_posting` | `job_id` (req), `service` | close a live posting |
-| `list_job_applicants` | `job_id` (req), `keywords`, `sort_by`, `limit`, `cursor` | applicants with `profile_id` and rating |
-| `get_job_applicant` | `applicant_id` (req) | full record: contact info, work experience |
-| `download_applicant_resume` | `applicant_id` (req) | saves the resume into the sandbox, returns the path |
-| `save_lead` | `member_id` (req), `list_id` | save as a Sales Navigator lead |
+| `list_job_applicants` | `job_id` (req), `keywords`, `sort_by`, `limit`, `cursor`, `service` | applicants with `profile_id` and rating |
+| `get_job_applicant` | `applicant_id` (req), `service` | full record: contact info, work experience. Some accounts cannot read a Recruiter applicant one by one, and the entry in `list_job_applicants` holds the same record |
+| `download_applicant_resume` | `applicant_id` (req), `service` | saves the resume into the sandbox, returns the path |
+| `save_lead` | `member_id` (req), `list_id` | save as a Sales Navigator lead, `list_id` required on an account without a default list |
 | `add_candidate_to_pipeline` | `member_id` (req), `hiring_project_id` (req), `stage`, `applicant` | add to a Recruiter hiring project |
 | `move_candidate_stage` | `member_id`, `hiring_project_id`, `stage` (all req) | UNCONTACTED/CONTACTED/REPLIED |
-| `reject_applicant` | `member_id`, `hiring_project_id`, `reason` (all req), `message` | optionally notifies the applicant |
+| `reject_applicant` | `member_id`, `hiring_project_id`, `reason` (all req), `message` | optionally notifies the applicant. Some accounts do not have this action, and `auto_rejection_template` on `create_job_posting` still works there |
 | `list_hiring_projects` | `limit`, `cursor` | Recruiter hiring projects |
 | `get_hiring_project` | `project_id` (req) | one project, with its job posting |
 

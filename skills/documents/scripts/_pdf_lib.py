@@ -6,6 +6,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -43,6 +44,9 @@ _WRAPPER = """\
 {content}
 </body>
 </html>"""
+
+# Where a page names an image, its path in group 1
+_IMAGE_PATTERNS = (r'<img\s+[^>]*src=["\']([^"\']+)["\']', r'background-image:\s*url\(["\']?([^"\')]+)["\']?\)')
 
 _PT_TO_MM = 25.4 / 72
 # Slack at the content edges, since font ascent shifts text bbox tops a few points
@@ -156,13 +160,32 @@ def ensure_document_structure(html: str, *, fixed_layout: bool, landscape: bool 
     base_css = build_base_css(fixed_layout=fixed_layout, landscape=landscape)
     html = html.strip()
 
-    if not re.match(r"(?i)<!DOCTYPE|<html", html):
-        return _WRAPPER.format(base_css=base_css, content=html)
+    if re.match(r"(?i)<!DOCTYPE|<html", html):
+        for opening, css in (
+            (r"<head(\s[^>]*)?>", base_css),
+            (r"<html(\s[^>]*)?>", f"<head>\n{base_css}\n</head>"),
+            (r"<!DOCTYPE[^>]*>", base_css),
+        ):
+            tag = re.search(opening, html, re.IGNORECASE)
+            if tag:
+                return f"{html[: tag.end()]}\n{css}{html[tag.end() :]}"
 
-    if "<head" in html.lower():
-        return re.sub(r"(<head[^>]*>)", rf"\1\n{base_css}", html, count=1, flags=re.IGNORECASE)
+    return _WRAPPER.format(base_css=base_css, content=html)
 
-    return re.sub(r"(<html[^>]*>)", rf"\1\n<head>\n{base_css}\n</head>", html, count=1, flags=re.IGNORECASE)
+
+async def embed_images(html: str, data_uri: Callable[[str], Awaitable[str | None]]) -> str:
+    """Put what `data_uri` answers for each image path the page names in its place, or keep the path where it answers None.
+    A page loaded from a string has no folder, so a local image shows only once embedded."""
+
+    for pattern in _IMAGE_PATTERNS:
+        uris = {src: await data_uri(src) for src in dict.fromkeys(m.group(1) for m in re.finditer(pattern, html))}
+
+        def embedded(m: re.Match[str], uris: dict[str, str | None] = uris) -> str:
+            before, after = m.string[m.start() : m.start(1)], m.string[m.end(1) : m.end()]
+            return f"{before}{uris[m.group(1)] or m.group(1)}{after}"
+
+        html = re.sub(pattern, embedded, html)
+    return html
 
 
 @dataclass
@@ -196,14 +219,8 @@ async def launch_chromium(playwright, **launch_kwargs):
 
     # The bundled Playwright browser may be absent, see docs/sandbox.md
     args = list(launch_kwargs.pop("args", []) or [])
-    flags = ["--disable-dev-shm-usage"]
-    # Chrome's own renderer sandbox refuses to run as root (the container's user), so disable it only
-    # there. Elsewhere (local dev) it stays on for process isolation.
-    if getattr(os, "geteuid", lambda: 1)() == 0:
-        flags.append("--no-sandbox")
-    for flag in flags:
-        if flag not in args:
-            args.append(flag)
+    if "--disable-dev-shm-usage" not in args:
+        args.append("--disable-dev-shm-usage")
     launch_kwargs["args"] = args
 
     # The macOS app bundles are not on PATH, so local dev names them explicitly
@@ -233,11 +250,17 @@ async def launch_chromium(playwright, **launch_kwargs):
     )
 
 
-async def load_print_layout(page, html: str, *, wait_until: str, timeout: int) -> None:
-    """Load `html` under print media, the styling page.pdf renders with, so a measurement reads the printed layout."""
+async def load_print_layout(page, html: str, *, wait_until: str, timeout: int, url: str | None = None) -> None:
+    """Load `html` under print media, the styling page.pdf renders with, so a measurement reads the printed layout. With a
+    `url`, the page loads as that address, which its relative paths resolve against."""
 
     await page.emulate_media(media="print")
-    await page.set_content(html, wait_until=wait_until, timeout=timeout)
+    if url is None:
+        await page.set_content(html, wait_until=wait_until, timeout=timeout)
+    else:
+        # The address answers `html` in place of its own file, so the page's scripts run once
+        await page.route("**/*", lambda route: route.fulfill(body=html, content_type="text/html; charset=utf-8"), times=1)
+        await page.goto(url, wait_until=wait_until, timeout=timeout)
     # A late webfont reflows the text, so the measurement waits for the fonts the layout ends up using
     await page.evaluate("document.fonts.ready.then(() => true)")
 
@@ -250,11 +273,13 @@ def optimize_pdf(
     hard_cap_bytes: int = HARD_CAP_BYTES,
     flatten: bool = False,
 ) -> OptimizeResult:
-    """Compress a PDF in place (pymupdf clean, optional transparency flatten, ghostscript downsample cascade), restoring links + outline. Returns size, page count, and steps applied."""
+    """Compress a PDF in place (pymupdf clean, optional transparency flatten, ghostscript downsample cascade), restoring links + outline. Returns size, page count, and steps applied. A PDF that needs a password, is damaged or cannot be read stays as it is, with no page count."""
 
     path = Path(path)
     original_bytes = path.stat().st_size
-    result = OptimizeResult(original_bytes=original_bytes, final_bytes=original_bytes)
+    result = OptimizeResult(original_bytes=original_bytes, final_bytes=original_bytes, page_count=_readable_pages(path))
+    if result.page_count is None:
+        return result
 
     _pymupdf_clean(path, result)
 
@@ -277,8 +302,25 @@ def optimize_pdf(
     return result
 
 
-def _run_pdfwrite(path: Path, *, compat: str, preset: str) -> Path | None:
-    """Re-distill via ghostscript into a temp file, returning its path, or None on failure or without gs."""
+def _readable_pages(path: Path) -> int | None:
+    """The PDF's page count, None when it needs a password, is damaged or cannot be read."""
+
+    try:
+        with pymupdf.open(path) as doc:
+            if doc.needs_pass:
+                return None
+
+            # MuPDF repairs a damaged file as it meets the damage, dropping what it cannot find, and only then says so
+            for xref in range(1, doc.xref_length()):
+                doc.xref_object(xref)
+            return None if doc.is_repaired else doc.page_count or None
+
+    except Exception:  # noqa: BLE001  # whatever pymupdf raises, the file cannot be read
+        return None
+
+
+def _run_pdfwrite(path: Path, *, compat: str, preset: str, page_count: int | None) -> Path | None:
+    """Re-distill via ghostscript into a temp file of `page_count` pages, returning its path, or None on failure or without gs."""
 
     if not shutil.which("gs"):
         return None
@@ -308,7 +350,8 @@ def _run_pdfwrite(path: Path, *, compat: str, preset: str) -> Path | None:
         tmp_path.unlink(missing_ok=True)
         return None
 
-    if tmp_path.stat().st_size == 0:
+    # Ghostscript exits 0 on a damaged PDF, leaving out the pages it could not read
+    if _readable_pages(tmp_path) != page_count:
         tmp_path.unlink(missing_ok=True)
         return None
 
@@ -331,40 +374,23 @@ def _commit(tmp_path: Path, path: Path, result: OptimizeResult, step: str) -> No
     result.final_bytes = path.stat().st_size
 
 
-def _valid_same_pages(path: Path, expected: int | None) -> bool:
-    """True if path opens and has the expected page count (None means accept any)."""
-
-    if expected is None:
-        return True
-    try:
-        with pymupdf.open(path) as doc:
-            return doc.page_count == expected
-
-    except Exception:  # noqa: BLE001  # an unreadable re-distill is simply not kept
-        return False
-
-
 def _flatten_transparency(path: Path, result: OptimizeResult) -> None:
     """Flatten transparency via a PDF-1.3 re-distill (removes Chrome box-shadow/overlay gray boxes on export). No-op without gs."""
 
     # PDF 1.3 predates transparency, so the re-distill has to flatten it
-    tmp_path = _run_pdfwrite(path, compat="1.3", preset="/printer")
+    tmp_path = _run_pdfwrite(path, compat="1.3", preset="/printer", page_count=result.page_count)
     if tmp_path is None:
         return
 
-    # Keep regardless of size (it fixes artifacts, may not shrink), but only if valid.
-    if _valid_same_pages(tmp_path, result.page_count):
-        _commit(tmp_path, path, result, "ghostscript_flatten")
-    else:
-        tmp_path.unlink(missing_ok=True)
+    # Keep regardless of size (it fixes artifacts, may not shrink)
+    _commit(tmp_path, path, result, "ghostscript_flatten")
 
 
 def _pymupdf_clean(path: Path, result: OptimizeResult) -> None:
-    """Always-safe structural cleanup (dedup objects, deflate streams), also recording the page count."""
+    """Always-safe structural cleanup (dedup objects, deflate streams)."""
 
     try:
         with pymupdf.open(path) as doc:
-            result.page_count = doc.page_count
             with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
                 tmp_path = Path(tmp.name)
             doc.save(
@@ -388,7 +414,7 @@ def _pymupdf_clean(path: Path, result: OptimizeResult) -> None:
 def _ghostscript(path: Path, result: OptimizeResult, *, preset: str) -> None:
     """Re-encode via ghostscript at the given PDFSETTINGS preset, keeping the result only when smaller."""
 
-    tmp_path = _run_pdfwrite(path, compat="1.5", preset=preset)
+    tmp_path = _run_pdfwrite(path, compat="1.5", preset=preset, page_count=result.page_count)
     if tmp_path is None:
         return
 

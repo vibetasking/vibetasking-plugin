@@ -1,12 +1,31 @@
 # VibeTasking OAuth login and vertical frontends
 
-A SITE asset can let workspace members sign in with their existing VibeTasking account using OAuth 2.1 with PKCE and call `/v1` directly from the browser with no backend proxy for signed in user actions. Use this guide alongside `sites.md` when building an internal VibeTasking console (runs, agents, inbox, cases, approvals, Brain disks) or a white label frontend for workspace or partner members.
+Offer **Sign in with VibeTasking** for an internal VibeApp. A teammate can open the same record inside VibeTasking or in their browser, sign in with their existing account and return to it. The app can identify the teammate without asking to act for them. For access to runs, agents or other VibeTasking data, declare the operations it needs separately.
 
-## When to use this instead of SUPABASE asset auth
+## Choosing who gets in
 
-- **Use VibeTasking OAuth 2.1 (`update_site_oauth`)** when every user is a member of the workspace (or partner organization) and the app reads or drives VibeTasking `/v1` resources directly. Sign in, Enterprise SAML SSO, Google, Microsoft, Apple, and two step verification all happen on `app.vibetasking.com`, and the consent screen pins the grant strictly to this site's workspace and narrow scopes.
-- **Use SUPABASE asset auth (`sites.md`)** for external customers, public signups, or any app that stores its own Postgres tables and files in a workspace SUPABASE asset behind row level security. A VibeTasking OAuth token is signed by VibeTasking's own auth server rather than the asset's project, so the asset's database rejects it for row level security.
-- **Sign in stays on `app.vibetasking.com`:** VibeTasking `/v1` refuses raw user session tokens and rejects tokens issued by a workspace SUPABASE asset's project, so a site authenticates through the OAuth 2.1 redirect flow rather than asking for VibeTasking passwords or codes on its own page.
+- **Workspace members.** Use `update_site_oauth` with `scopes: []` for identity alone. VibeTasking checks the person's active membership in the site's workspace. A member can sign in without creating an API key. A restricted team can narrow access further by checking a list of approved profiles on the app's server after the membership check.
+- **Other visitors.** For customers, partners outside the workspace or public signups, use **Signing people in** in `sites.md`. The app's own sign in also works for a workspace that needs its built in data permissions.
+- **Existing accounts.** Before switching, link verified accounts to the site's members by their stable profile IDs. Preserve record ownership and roles. For a SUPABASE asset, use its own sign in or configure its identity provider to verify the site's ID token. Its database requires its own session for row level security.
+- **Actions on behalf of a member.** List the scopes the app needs. The person can narrow the request. An empty list grants identity only, while `null` sets no limit on the requested operations. Keep sign in, two step verification and credentials on VibeTasking's page.
+
+## Sign in from a VibeApp
+
+Use the shared button on the app's sign in page. For example, a CRM can return to the open customer after sign in.
+
+```html
+<script defer src="https://app.vibetasking.com/sign-in.js"
+  data-app="CRM" data-start="/auth/start" data-finish="/auth/finish"></script>
+```
+
+The script opens a desktop popup and uses the same tab on phones or when a standalone popup is blocked. In an embedded app it opens the popup from the click and completes sign in inside the original frame. Load the script and its neighboring `sign-in.css` together if serving them from your own site.
+
+- At `/auth/start`, create a fresh state, PKCE verifier and S256 challenge. Save the state, verifier and validated local destination in a secure HttpOnly cookie. Redirect to the registered authorization endpoint. For `embedded=1`, set a partitioned cookie with `SameSite=None`, use a state starting with `frame_` and return JSON with `authorizeUrl` and `state` to the frame.
+- At `/auth/callback`, verify the state and exchange the code on the server. For a frame state, render the script with `data-result="relay"` and do the verification and exchange at `/auth/finish` inside the frame. The popup sends the result only to its own origin.
+- Verify `GET /v1/me` with the access token on the server. Require the registered workspace in both `workspace_id` and `workspaces`, and bind the app session to `profile_id`. Check live membership on protected requests. The site receives the person's name, email and membership in this workspace. Keep tokens on the server and give the browser an opaque session cookie.
+- A popup callback renders the same script with `data-result="signed-in"` and a validated local `data-destination`, or with `data-result="canceled"` or `data-result="error"`. In the same tab redirect to the destination or back to sign in. Sign out invalidates the session and expires the cookie.
+
+The browser modules below are for apps that call VibeTasking directly from a member's browser. The server flow above keeps credentials out of page scripts.
 
 ## Enabling OAuth 2.1 on a SITE asset
 
@@ -369,7 +388,7 @@ export class VibeTaskingClient {
 }
 ```
 
-Call `GET /v1/me` after sign in to learn the signed in person's `profile_id`, `name`, `email`, pinned `workspace_id`, and granted `scopes`.
+Call `GET /v1/me` after sign in to learn the signed in person's `profile_id`, `name`, `email`, pinned `workspace_id`, and the membership in `workspaces`.
 
 ## Starter module: direct browser SSE run streaming
 
