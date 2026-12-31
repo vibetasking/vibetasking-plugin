@@ -23,13 +23,16 @@ const PERSON_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const bytesOf = (text) => Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (char) => char.charCodeAt(0));
 const jsonOf = (text) => JSON.parse(new TextDecoder().decode(bytesOf(text)));
 
+// How a token is signed on each curve an app's key may be on. A key that names none is on P-256
+const SIGNED_WITH = { "P-256": { alg: "ES256", hash: "SHA-256" }, "P-384": { alg: "ES384", hash: "SHA-384" } };
+
 const signers = new Map();
 
-function signerOf({ x, y }) {
-  const id = `${x}.${y}`;
+function signerOf(crv, { x, y }) {
+  const id = `${crv}.${x}.${y}`;
   if (!signers.has(id)) {
-    const key = { kty: "EC", crv: "P-256", x, y };
-    signers.set(id, crypto.subtle.importKey("jwk", key, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]));
+    const key = { kty: "EC", crv, x, y };
+    signers.set(id, crypto.subtle.importKey("jwk", key, { name: "ECDSA", namedCurve: crv }, false, ["verify"]));
   }
   return signers.get(id);
 }
@@ -40,10 +43,12 @@ export async function claimsOf(token, { id, key }, use) {
   const parts = (token ?? "").split(".");
   if (parts.length !== 3) return null;
   try {
-    if (jsonOf(parts[0]).alg !== "ES256") return null;
+    const curve = key.crv ?? "P-256";
+    const { alg, hash } = SIGNED_WITH[curve];
+    if (jsonOf(parts[0]).alg !== alg) return null;
     const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
-    const algorithm = { name: "ECDSA", hash: "SHA-256" };
-    if (!(await crypto.subtle.verify(algorithm, await signerOf(key), bytesOf(parts[2]), signed))) return null;
+    const algorithm = { name: "ECDSA", hash };
+    if (!(await crypto.subtle.verify(algorithm, await signerOf(curve, key), bytesOf(parts[2]), signed))) return null;
     const claims = jsonOf(parts[1]);
     return claims.aud === id && claims.use === use && claims.exp * 1000 > Date.now() ? claims : null;
   } catch {

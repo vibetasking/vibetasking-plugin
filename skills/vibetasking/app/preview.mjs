@@ -309,19 +309,19 @@ class Engine {
 const base64url = (bytes) => Buffer.from(bytes).toString("base64url");
 
 export async function signerFor(id) {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-  const { x, y } = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, ["sign", "verify"]);
+  const { crv, x, y } = await crypto.subtle.exportKey("jwk", pair.publicKey);
   const sign = async (person) => {
     const claims = {
       sub: person.id, email: person.email, name: person.name, owner: person.id === PEOPLE.a.id,
       aud: id, use: "session", version: 0,
     };
     const exp = Math.floor(Date.now() / 1000) + 30 * 86400;
-    const said = [{ alg: "ES256", typ: "JWT" }, { ...claims, exp }].map((part) => base64url(JSON.stringify(part))).join(".");
-    const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, Buffer.from(said));
+    const said = [{ alg: "ES384", typ: "JWT" }, { ...claims, exp }].map((part) => base64url(JSON.stringify(part))).join(".");
+    const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-384" }, pair.privateKey, Buffer.from(said));
     return `${said}.${base64url(signature)}`;
   };
-  return { key: { x, y }, sign };
+  return { key: { crv, x, y }, sign };
 }
 
 const isLoopback = (host = "") => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);

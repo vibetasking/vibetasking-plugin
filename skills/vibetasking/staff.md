@@ -10,7 +10,7 @@ A staff key also holds the staff console's operations:
 - **Platform cases and flags, prompt reviews and shapes:** `list_platform_cases`, `list_platform_case_edits`, `list_platform_flags`, `get_platform_flag_summary`, `review_platform_flag`, `get_prompt_review`, `review_prompt_flag`, `retract_shape`. A staff member writes the platform's cases signed in to the app, on the admin console's Flags page, so a key or a run reads them and changes none.
 - **Demos, short links and campaigns:** `list_demos`, `create_demo`, `preview_demo_research`, `create_demo_opening`, `create_short_link`, `list_campaigns`, `get_campaign`, `create_campaign`, `update_campaign`, `archive_campaign`.
 - **Campaign offers.** The guide below covers choosing a link and preparing, reviewing, publishing and measuring an edition.
-- **Support console and insights:** `list_support_runs`, `get_support_run_stats`, `set_support_run_flag`, `delete_support_run_flag`, `list_support_workspaces`, `search_people`, `list_platform_insights`, `get_platform_insight_stats`.
+- **Support console and insights:** `search_support_runs`, `get_support_run_stats`, `set_support_run_flag`, `delete_support_run_flag`, `list_support_workspaces`, `search_people`, `list_platform_insights`, `get_platform_insight_stats`.
 - **Partner console:** `list_partner_clients`, `get_partner_earnings`, `review_partner`, `update_partner`.
 - **Platform webhooks:** `list_platform_webhooks`, `create_platform_webhook`, `get_platform_webhook`, `update_platform_webhook`, `delete_platform_webhook` and `list_platform_webhook_deliveries` manage cross tenant platform activity subscriptions.
 

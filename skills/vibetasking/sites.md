@@ -42,6 +42,12 @@ From a run, scaffold a new app inside ``sites/<reference>/`` from maintained ups
 - For a full Cloudflare Pages and Functions project: ``cd sites/<reference> && npm create cloudflare@latest . -- --no-deploy``.
 - Allow the sandbox preview host in ``vite.config.ts`` right away: ``server: { host: true, allowedHosts: [process.env.PREVIEW_HOST] }``.
 
+## Checking the result
+
+Check whether an existing setting, provider or app already meets the request. For a prototype, report what the preview demonstrates. For a release, verify the revision actually served and try the requested business operation as a representative user. For example, a manager choosing export columns should see the expected fields and redactions. Try reading and changing another customer's records, and check a viewer and a signed out visitor separately, using synthetic accounts and records in a test environment. Keep real data in private previews.
+
+Give the user a short example, the audience and the evidence of what worked. Identify who can maintain the source, where failures surface and how to recover the previous compatible build. Treat restoring data as a separate decision for its owner. If you have only the builder's access, say which user checks remain unverified.
+
 ## Deploying
 
 `deploy_site` with the asset's id publishes built output as the new production version. From a run it takes the sandbox ``directory`` of that output, saves ``sites/<reference>/`` and zips the directory itself. The site and the Cloudflare account it runs on are the platform's, never yours to name. `list_site_deployments` lists the history, and `rollback_site_deployment` with a deployment id from it serves an earlier one again, or redeploy fixed output.
